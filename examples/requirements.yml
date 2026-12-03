@@ -10,3 +10,5 @@ roles:
 collections:
   - name: ansible.posix
     version: ">=1.5.2"
+  - name: community.general
+    version: ">=10.3.0"

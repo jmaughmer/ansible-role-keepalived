@@ -42,11 +42,12 @@
       - keepalived_unicast | string | lower in ['true', 'false']
       - keepalived_nonlocal_bind | string | lower in ['true', 'false']
       - keepalived_router_id | string | length > 0
+      - keepalived_router_id | string is not search('[\s#{}"\']')
     fail_msg: >-
       keepalived_vrrp_version must be 2 or 3 (IPv6 addresses need 3); keepalived_priority_base,
       keepalived_priority_step and keepalived_priority (if set) must be whole numbers;
       keepalived_preempt, keepalived_unicast and keepalived_nonlocal_bind must be true or false;
-      keepalived_router_id must not be empty.
+      keepalived_router_id must be non-empty without whitespace, quotes, braces or #.
     quiet: true
 
 - name: Preflight | Verify each address
@@ -59,11 +60,13 @@
       - item.virtual_router_id | int <= 255
       - item.advert_int | string is match('^[0-9]+([.][0-9]+)?$')
       - item.advert_int | float > 0
+      - keepalived_vrrp_version | string == '3' or (item.advert_int | string is match('^[0-9]+$') and item.advert_int | int >= 1)
     fail_msg: >-
       Instance '{{ item.name }}': name must be letters, digits, _ . or -; address
       ('{{ item.address }}') must be an IPv4 or IPv6 address with an optional prefix length, such as
       192.0.2.10/24; virtual_router_id ('{{ item.virtual_router_id }}') must be 1-255; advert_int
-      ('{{ item.advert_int }}') must be a positive number of seconds.
+      ('{{ item.advert_int }}') must be a positive number of seconds, and a whole number of at
+      least 1 when keepalived_vrrp_version is 2.
     quiet: true
   loop: "{{ _ka_instances }}"
   loop_control:
@@ -114,7 +117,8 @@
       - item.check.fall | string is match('^[0-9]+$') and item.check.fall | int >= 1
       - item.check.rise | string is match('^[0-9]+$') and item.check.rise | int >= 1
       - item.check.path | string is match('^/')
-      - (item.check.host | default('') | string ~ item.check.path | string ~ item.check.ca_path | string) is not search('[ "]')
+      - item.check.ca_path is none or item.check.ca_path is string
+      - (item.check.host | default('', true) | string ~ item.check.path | string ~ item.check.ca_path | default('', true) | string) is not search('[ "]')
       - item.check.validate_certs | string | lower in ['true', 'false']
     fail_msg: >-
       Instance '{{ item.name }}': check.type must be one of {{ _ka_check_types | join(', ') }}
@@ -151,15 +155,20 @@
       - keepalived_firewall_ports is sequence
       - keepalived_firewall_ports is not string
       - keepalived_firewall_ports | reject('match', _ka_firewall_port_re) | list | length == 0
+      - keepalived_manage_firewall | string | lower in ['true', 'false']
+      - keepalived_allow_limit | string | lower in ['true', 'false']
       - keepalived_fapolicyd_trust | string | lower in ['auto', 'true', 'false']
+      - keepalived_fapolicyd_trust_file | string is match(_ka_name_re)
       - keepalived_wait_for_address | string | lower in ['true', 'false']
       - keepalived_wait_timeout | string is match('^[0-9]+$')
       - keepalived_global_defs_extra is sequence
       - keepalived_global_defs_extra is not string
     fail_msg: >-
       keepalived_firewall_ports entries must look like 5601/tcp or 5044-5045/tcp;
-      keepalived_fapolicyd_trust must be auto, true or false; keepalived_wait_for_address true or
-      false; keepalived_wait_timeout a number of seconds; keepalived_global_defs_extra a list of lines.
+      keepalived_manage_firewall, keepalived_allow_limit and keepalived_wait_for_address must be
+      true or false; keepalived_fapolicyd_trust must be auto, true or false;
+      keepalived_fapolicyd_trust_file must match [A-Za-z0-9_.-]+; keepalived_wait_timeout a number
+      of seconds; keepalived_global_defs_extra a list of lines.
     quiet: true
 
 # ---------------------------------------------------------------------------
@@ -174,7 +183,10 @@
       {%- set same = _ka_all | selectattr('name', 'equalto', i.name) | list -%}
       {%- if (same | map(attribute='address') | unique | list | length) > 1
             or (same | map(attribute='virtual_router_id') | map('string') | unique | list | length) > 1
-            or (same | map(attribute='group') | unique | list | length) > 1 -%}
+            or (same | map(attribute='group') | unique | list | length) > 1
+            or (same | map(attribute='advert_int') | map('float') | unique | list | length) > 1
+            or (same | map(attribute='vrrp_version') | unique | list | length) > 1
+            or (same | map(attribute='unicast') | unique | list | length) > 1 -%}
       {%- set _ = found.append(i.name) -%}
       {%- endif -%}
       {%- endfor -%}
@@ -184,7 +196,8 @@
       - _ka_disagree | length == 0
     fail_msg: >-
       These instances differ between the hosts that list them: {{ _ka_disagree | join(', ') }}.
-      Every host has to give an instance the same address, virtual_router_id and group.
+      Every host has to give an instance the same address, virtual_router_id, group,
+      advert_int, keepalived_vrrp_version and keepalived_unicast.
     quiet: true
   run_once: true
 

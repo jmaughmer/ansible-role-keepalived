@@ -24,7 +24,7 @@ case "${1:-}" in
       *) tls=(--cacert "$4") ;;
     esac
     # --fail: a 4xx or 5xx answer (Kibana's 503 while starting) is unhealthy.
-    exec /usr/bin/curl --silent --fail --output /dev/null --max-time "$3" "${tls[@]}" "$2"
+    exec /usr/bin/curl --silent --fail --output /dev/null --max-time "$3" "${tls[@]}" -- "$2"
     ;;
   *)
     echo "usage: $0 tcp HOST PORT TIMEOUT | http URL TIMEOUT [insecure|CA_FILE]" >&2

@@ -228,6 +228,8 @@ The role installs one package and otherwise changes a few files, so slow links m
 - **One address per instance.** Give a second address its own instance and router id.
 - **VRRP version.** `keepalived_vrrp_version` defaults to 3, which carries IPv4 and IPv6. Use 2 only to match existing routers; IPv6 addresses need 3.
 - **Removing an address:** drop its entry and run the role; the reload removes it from the host holding it.
+- **Binding directly to the VIP:** services that listen on the virtual address itself rather than `0.0.0.0` need `keepalived_nonlocal_bind: true`.
+- **Readiness wait and extra `global_defs`:** `keepalived_wait_for_address` (`true`) waits up to `keepalived_wait_timeout` (`60` s) for TCP/HTTP(S) VIPs to answer; `keepalived_global_defs_extra` appends custom directives to `global_defs`.
 
 ## Variables
 
@@ -286,6 +288,7 @@ the web port in firewalld, which the lab does exercise, but the ufw rules are no
 ├── vars/main.yml
 ├── meta/main.yml
 ├── files/ansible-keepalived-check   # tcp / http(s) health check helper
+├── handlers/main.yml            # restart or reload on configuration changes
 ├── tasks/
 │   ├── main.yml
 │   ├── facts.yml                # resolves instances, group members, priorities, peers

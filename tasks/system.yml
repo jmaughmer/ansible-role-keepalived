@@ -27,17 +27,29 @@
     mode: "0755"
   register: _ka_check_helper_file
 
+- name: System | Check whether IPv6 nonlocal_bind sysctl exists
+  ansible.builtin.stat:
+    path: /proc/sys/net/ipv6/ip_nonlocal_bind
+  register: _ka_ipv6_nonlocal_sysctl
+  when: keepalived_nonlocal_bind | bool
+
 - name: System | Allow binding addresses this host does not hold
   ansible.posix.sysctl:
     name: "{{ item }}"
-    value: "{{ '1' if keepalived_nonlocal_bind | bool else '0' }}"
+    value: "1"
     sysctl_file: /etc/sysctl.d/90-keepalived.conf
     state: present
     reload: true
-  loop:
-    - net.ipv4.ip_nonlocal_bind
-    - net.ipv6.ip_nonlocal_bind
+  loop: >-
+    {{ ['net.ipv4.ip_nonlocal_bind']
+       + (['net.ipv6.ip_nonlocal_bind'] if (_ka_ipv6_nonlocal_sysctl.stat.exists | default(false)) else []) }}
   when: keepalived_nonlocal_bind | bool
+
+- name: System | Remove nonlocal_bind sysctl override when disabled
+  ansible.builtin.file:
+    path: /etc/sysctl.d/90-keepalived.conf
+    state: absent
+  when: not (keepalived_nonlocal_bind | bool)
 
 - name: System | Check whether firewalld is running
   ansible.builtin.command:  # noqa: command-instead-of-module - only reads the state, which must not fail when the unit is absent

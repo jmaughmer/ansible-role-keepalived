@@ -59,9 +59,11 @@
         cmd: ip -o addr show
       register: test_released
       changed_when: false
-      failed_when: >-
-        test_released.stdout is search(' ' ~ test_vip_web ~ '/')
-        or test_released.stdout is search(' ' ~ test_vip_tcp ~ '/')
+      until:
+        - test_released.stdout is not search(' ' ~ test_vip_web ~ '/')
+        - test_released.stdout is not search(' ' ~ test_vip_tcp ~ '/')
+      retries: 5
+      delay: 1
       when: inventory_hostname == test_holder[0]
 
 - name: Recover the old holder

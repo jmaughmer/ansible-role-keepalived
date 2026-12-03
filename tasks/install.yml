@@ -17,7 +17,9 @@
 
 - name: Install | Install keepalived (apt)
   ansible.builtin.apt:
-    name: "{{ keepalived_packages }}"
+    name: >-
+      {{ keepalived_packages
+         + (['curl'] if (_ka_instances | selectattr('check.type', 'in', ['http', 'https']) | list | length > 0) else []) }}
     state: present
     update_cache: true
     cache_valid_time: 3600

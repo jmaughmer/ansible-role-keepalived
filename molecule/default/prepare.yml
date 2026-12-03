@@ -44,22 +44,24 @@
     - name: Point resolv.conf at the labnet DNS from DHCP
       ansible.builtin.raw: |
         gw=$(ip -4 route | awk '/default via/ {print $3; exit}')
+        iface=$(ip -4 route | awk '/default via/ {print $5; exit}')
         test -n "$gw"
         dns=""
-        for d in $(nmcli -t -f IP4.DNS device show eth0 | cut -d: -f2); do
-          [ "$d" = "$gw" ] && dns=$d
-        done
+        if command -v nmcli >/dev/null 2>&1 && [ -n "$iface" ]; then
+          for d in $(nmcli -t -f IP4.DNS device show "$iface" | cut -d: -f2); do
+            [ "$d" = "$gw" ] && dns=$d
+          done
+        fi
         printf 'nameserver %s\n' "${dns:-$gw}" > /etc/resolv.conf
       changed_when: true
 
     # Labnet DNS can hiccup while several VMs boot at once, which used to
-    # kill a first dnf call (Curl error 6). Prime name and metadata here with
-    # bounded retries; nothing installs packages in this scenario, but the
-    # client and web hosts still need working DNS for the uri checks.
+    # kill a first dnf call (Curl error 6). Prime name resolution and dnf
+    # metadata here with bounded retries before install.yml runs.
     - name: Prime DNS and dnf metadata
       ansible.builtin.raw: >-
         /bin/sh -c "for i in 1 2 3 4 5; do
-        if getent hosts mirrors.almalinux.org && dnf -y -q makecache;
+        if getent hosts mirrors.almalinux.org && { ! command -v dnf >/dev/null 2>&1 || dnf -y -q makecache; };
         then exit 0; fi; sleep 10; done; exit 1"
       changed_when: false
 

@@ -73,6 +73,20 @@
           - test_ufw.stdout is search(test_web_port ~ '/tcp')
       when: ansible_facts['os_family'] == 'Debian'
 
+    - name: Read the firewalld rules
+      ansible.builtin.command:
+        cmd: "firewall-cmd --zone={{ keepalived_firewall_zone | default('public') }} --permanent --list-all"
+      register: test_firewalld
+      changed_when: false
+      when: ansible_facts['os_family'] == 'RedHat'
+
+    - name: Check VRRP and the web port are permanently allowed in firewalld
+      ansible.builtin.assert:
+        that:
+          - test_firewalld.stdout is search('protocols:.*\\bvrrp\\b')
+          - test_firewalld.stdout is search('ports:.*\\b' ~ test_web_port ~ '/tcp\\b')
+      when: ansible_facts['os_family'] == 'RedHat'
+
     - name: Run the checks as the script user
       ansible.builtin.command:
         argv: [runuser, -u, keepalived_script, --, /usr/libexec/keepalived/ansible-keepalived-check, tcp, 127.0.0.1, "{{ test_web_port }}", "3"]

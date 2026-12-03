@@ -1,0 +1,14 @@
+---
+- name: Restart keepalived
+  ansible.builtin.systemd_service:
+    name: keepalived
+    state: restarted
+  when: _ka_service_started is not defined or _ka_service_started is not changed
+
+- name: Reload keepalived
+  ansible.builtin.systemd_service:
+    name: keepalived
+    state: reloaded
+  when:
+    - _ka_sysconfig is not defined or _ka_sysconfig is not changed
+    - _ka_service_started is not defined or _ka_service_started is not changed

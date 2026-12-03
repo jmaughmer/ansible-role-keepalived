@@ -18,8 +18,10 @@
 - name: Facts | Resolve each instance
   ansible.builtin.set_fact:
     _ka_resolved: "{{ _ka_resolved + [_ka_item] }}"
-  # Preflight reports a keepalived_instances that is not a list.
-  loop: "{{ keepalived_instances if keepalived_instances is sequence and keepalived_instances is not string and keepalived_instances is not mapping else [] }}"
+  # Preflight reports a keepalived_instances that is not a list of mappings.
+  loop: >-
+    {{ keepalived_instances | select('mapping') | list
+    if keepalived_instances is sequence and keepalived_instances is not string and keepalived_instances is not mapping else [] }}
   loop_control:
     loop_var: _ka_instance
     label: "{{ _ka_instance.name | default('?') }}"
@@ -30,13 +32,16 @@
     _ka_family: "{{ 'inet6' if ':' in _ka_address else 'inet' }}"
     _ka_if: "{{ _ka_instance.interface | default(keepalived_interface, true) | string }}"
     _ka_if_facts: >-
-      {{ ansible_facts[_ka_if | replace(':', '_')]
-         | default(ansible_facts[_ka_if | replace(':', '_') | replace('-', '_')] | default({})) }}
+      {{ ansible_facts[_ka_if | replace(':', '_') | replace('-', '_') | replace('.', '_')]
+         | default({}) }}
+    _ka_vips: >-
+      {{ keepalived_instances | select('mapping') | selectattr('address', 'defined')
+         | map(attribute='address') | map('string') | map('split', '/') | map('first') | list }}
     _ka_if_address: >-
       {{ (_ka_if_facts.ipv4.address | default(''))
          if _ka_family == 'inet'
          else (_ka_if_facts.ipv6 | default([]) | selectattr('scope', 'equalto', 'global')
-               | map(attribute='address') | first | default('')) }}
+               | map(attribute='address') | reject('in', _ka_vips) | first | default('')) }}
     _ka_group: >-
       {{ _ka_instance.group | default(_ka_name if _ka_name in groups else '', true) | string }}
     _ka_item:
@@ -50,6 +55,8 @@
       priority: "{{ _ka_instance.priority | default(keepalived_priority, true) }}"
       preempt: "{{ _ka_instance.preempt | default(keepalived_preempt) | bool }}"
       advert_int: "{{ _ka_instance.advert_int | default(keepalived_advert_int) }}"
+      vrrp_version: "{{ keepalived_vrrp_version | int }}"
+      unicast: "{{ keepalived_unicast | bool }}"
       check: "{{ keepalived_check_defaults | combine(_ka_check if _ka_check is mapping else {}) }}"
       local_address: "{{ keepalived_unicast_src_ip | default(_ka_if_address, true) }}"
 

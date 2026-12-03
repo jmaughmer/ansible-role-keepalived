@@ -27,8 +27,8 @@ vrrp_script chk_{{ i.name }} {
 {%         set url = c.type ~ '://' ~ (('[' ~ host ~ ']') if ':' in host else host) ~ ':' ~ c.port ~ c.path %}
 {%         if c.type == 'https' and not c.validate_certs | bool %}
 {%           set tls = ' insecure' %}
-{%         elif c.type == 'https' and c.ca_path | length > 0 %}
-{%           set tls = ' ' ~ c.ca_path %}
+{%         elif c.type == 'https' and c.ca_path | default('', true) | string | length > 0 %}
+{%           set tls = ' ' ~ (c.ca_path | string) %}
 {%         else %}
 {%           set tls = '' %}
 {%         endif %}

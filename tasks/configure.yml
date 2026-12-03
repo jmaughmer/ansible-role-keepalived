@@ -7,6 +7,7 @@
     group: root
     mode: "0644"
   register: _ka_sysconfig
+  notify: Restart keepalived
 
 # keepalived's own configuration test checks the file before it replaces the
 # running one, including the interfaces and the health check scripts.
@@ -19,3 +20,4 @@
     mode: "0640"
     validate: /usr/sbin/keepalived --config-test -f %s
   register: _ka_config
+  notify: Reload keepalived
