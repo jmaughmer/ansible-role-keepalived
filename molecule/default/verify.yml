@@ -73,19 +73,32 @@
           - test_ufw.stdout is search(test_web_port ~ '/tcp')
       when: ansible_facts['os_family'] == 'Debian'
 
+    # The lab cloud images currently ship without firewalld installed, and
+    # the role only adds rules while a firewall is running; verify under the
+    # same gate so a missing firewalld skips these tasks instead of killing
+    # the run in firewall-cmd ([Errno 2]).
+    - name: Check whether firewalld is running  # noqa: command-instead-of-module
+      ansible.builtin.command: systemctl is-active firewalld
+      register: verify_firewalld
+      changed_when: false
+      failed_when: false
+      when: ansible_facts['os_family'] == 'RedHat'
+
     - name: Read the firewalld rules
       ansible.builtin.command:
         cmd: "firewall-cmd --zone={{ keepalived_firewall_zone | default('public') }} --permanent --list-all"
       register: test_firewalld
       changed_when: false
-      when: ansible_facts['os_family'] == 'RedHat'
+      when:
+        - ansible_facts['os_family'] == 'RedHat'
+        - (verify_firewalld.stdout | default('') | trim) == 'active'
 
     - name: Check VRRP and the web port are permanently allowed in firewalld
       ansible.builtin.assert:
         that:
           - test_firewalld.stdout is search('protocols:.*\\bvrrp\\b')
           - test_firewalld.stdout is search('ports:.*\\b' ~ test_web_port ~ '/tcp\\b')
-      when: ansible_facts['os_family'] == 'RedHat'
+      when: test_firewalld is not skipped
 
     - name: Run the checks as the script user
       ansible.builtin.command:

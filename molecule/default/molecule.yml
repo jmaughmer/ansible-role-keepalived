@@ -1,7 +1,7 @@
 ---
 # Tests run on the Proxmox test lab: three real KVM VMs cloned from the lab
 # fleet onto the isolated labnet network (EL release chosen by LAB_TEMPLATE),
-# with SELinux enforcing and firewalld running — VRRP on real interfaces,
+# with SELinux enforcing — VRRP on real interfaces,
 # which containers only approximated:
 #   ka-default-web1, ka-default-web2
 #                  the inventory group "web", which the role is applied to;
