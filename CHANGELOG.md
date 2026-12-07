@@ -5,12 +5,12 @@
 ### Upgrade notes (action needed)
 
 - **Configuration changes now bounce keepalived through handlers.** `configure.yml` notifies `restart keepalived` / `reload keepalived` instead of restarting the service mid-play, so a host restarts once at the end of the play rather than flapping VIP ownership between tasks.
-- **`fapolicyd` trust moved to the trust.d drop-in format.** The helper is registered as a `<path> <size> <sha256>` line in `/etc/fapolicyd/trust.d/keepalived` instead of `fapolicyd-cli --file add`, and `fapolicyd-cli --update` runs only when that file changed.
+- **`fapolicyd` trust moved to the trust.d drop-in format.** The helper is registered as a `<path> <size> <sha256>` line in `/etc/fapolicyd/trust.d/ansible-keepalived` (`keepalived_fapolicyd_trust_file`) instead of `fapolicyd-cli --file add`, and `fapolicyd-cli --update` runs only when that file changed.
 - **Peers must agree on VRRP timing and mode.** The cross-host check now compares `advert_int`, `vrrp_version` and unicast settings in addition to virtual router IDs, and VRRPv2 requires a whole-number `advert_int` ≥ 1. Mixed groups that used to start and desync now fail preflight.
 
 ### Added
 
-- Preflight validates router-id characters (no characters that break VRRP config syntax), `keepalived_manage_firewall`, `keepalived_allow_limit` bounds, and that `keepalived_fapolicyd_trust` names a safe file.
+- Preflight validates router-id characters (no characters that break VRRP config syntax), that `keepalived_manage_firewall` and `keepalived_allow_limit` are true/false, and that `keepalived_fapolicyd_trust_file` names a safe file.
 - IPv6 unicast sources skip addresses owned by the host's own VIPs, so a VIP-first interface listing no longer sends unicast adverts sourced from the floating address.
 - `examples/requirements.yml` lists `community.general`.
 

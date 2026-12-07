@@ -49,4 +49,6 @@
       ansible.builtin.command:
         cmd: /usr/sbin/fapolicyd-cli --update
       changed_when: true
-      when: _ka_fapolicyd_trust_entry is changed
+      when:
+        - _ka_fapolicyd_trust_entry is changed
+        - not ansible_check_mode

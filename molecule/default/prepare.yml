@@ -94,7 +94,7 @@
         mode: "0644"
 
     - name: Start the web server
-      ansible.builtin.systemd_service:
+      ansible.builtin.systemd:
         name: molecule-web
         state: started
         enabled: true

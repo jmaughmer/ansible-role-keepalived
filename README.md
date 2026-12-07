@@ -199,7 +199,7 @@ Run it after the services, so the addresses come up on hosts whose service alrea
 
 ## Firewall
 
-With `keepalived_manage_firewall` (on by default) the role accepts VRRP (IP protocol 112) in firewalld, permanently and immediately, in `keepalived_firewall_zone`. On Ubuntu, while ufw is active, it adds ufw rules for VRRP and the ports instead (commented `keepalived`). It never starts or enables a firewall.
+With `keepalived_manage_firewall` (on by default) the role accepts VRRP (IP protocol 112) in firewalld, permanently and immediately, in `keepalived_firewall_zone`. firewalld evaluates traffic against the zone bound to the *receiving interface*, so when an instance's interface sits in a different zone than `keepalived_firewall_zone` — a common multi-homed or hardened setup — the rules do not apply to it and the role warns about the mismatch. On Ubuntu, while ufw is active, it adds ufw rules for VRRP and the ports instead (commented `keepalived`). It never starts or enables a firewall.
 
 | Variable | Default | |
 |---|---|---|
@@ -238,8 +238,9 @@ The role installs one package and otherwise changes a few files, so slow links m
 ## Testing
 
 [`molecule/default/`](molecule/default/) runs the role against three real KVM VMs cloned from
-the Proxmox test lab's fleet onto its isolated labnet network — SELinux enforcing, firewalld
-running, VRRP on real interfaces: `ka-default-web1` and `ka-default-web2`, which share two
+the Proxmox test lab's fleet onto its isolated labnet network — SELinux enforcing,
+VRRP on real interfaces (firewalld rules are verified only on guests whose image actually
+runs it; the current lab templates ship without firewalld): `ka-default-web1` and `ka-default-web2`, which share two
 addresses (`.240` and `.241` of their labnet /24, outside the lab's DHCP range) in front of a
 small web server on port 8080, and `ka-default-client`. One address carries an `http` check and
 the inventory group `web`, the other a `tcp` check and no group. The sequence is destroy →
@@ -278,8 +279,9 @@ machine.
 
 Not covered by the scenario: settings preflight must refuse, each in its own check (the removed
 `preflight` container scenario); fapolicyd trust entries (needs fapolicyd running); and the
-Ubuntu guest path with ufw (the removed `kvm-ubuntu*` scenarios — on EL the role opens VRRP and
-the web port in firewalld, which the lab does exercise, but the ufw rules are no longer tested).
+Ubuntu guest path with ufw (the removed `kvm-ubuntu*` scenarios), and the firewalld rules on
+EL (the current lab templates ship without firewalld, so verify skips those assertions; the
+ufw rules are no longer tested either).
 
 ## Role layout
 

@@ -1,6 +1,6 @@
 ---
 - name: Service | Enable and start keepalived
-  ansible.builtin.systemd_service:
+  ansible.builtin.systemd:
     name: keepalived
     enabled: true
     state: started

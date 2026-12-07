@@ -13,6 +13,7 @@
   ansible.builtin.set_fact:
     _ka_resolved: []
     _ka_names: []
+    _ka_facts_done: false
     _ka_final: []
 
 - name: Facts | Resolve each instance
@@ -63,6 +64,21 @@
 - name: Facts | Publish the instance names
   ansible.builtin.set_fact:
     _ka_names: "{{ _ka_resolved | map(attribute='name') | list }}"
+    _ka_facts_done: true
+
+# Slow links skew task dispatch between hosts; without this barrier a fast
+# host can read a slow host's _ka_resolved before the slow host has
+# published it, and compute members, priorities and peers from a partial
+# play.
+- name: Facts | Wait for every host in the play to publish
+  ansible.builtin.debug:
+    msg: "keepalived facts published by all {{ ansible_play_hosts | length }} host(s)"
+  until: >-
+    (ansible_play_hosts | map('extract', hostvars, '_ka_facts_done')
+       | select('equalto', true) | list | length) == (ansible_play_hosts | length)
+  retries: 90
+  delay: 2
+  changed_when: false
 
 - name: Facts | Work out group members, priorities and peers
   ansible.builtin.set_fact:

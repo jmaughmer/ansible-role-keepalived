@@ -146,7 +146,8 @@ keepalived_allow_limit: false
 # Accept VRRP (IP protocol 112) in firewalld, permanently and immediately, or in
 # ufw on Ubuntu. Rules are only added while the firewall is running.
 keepalived_manage_firewall: true
-# firewalld only
+# firewalld only. firewalld applies a zone to the interface it is bound to, so
+# this must match the zone the VIP interfaces sit in; the role warns on a mismatch.
 keepalived_firewall_zone: public
 # Service ports reached through the virtual addresses, e.g. ["5601/tcp"]. The
 # service roles open them already; list them here too when this role may run

@@ -37,7 +37,7 @@
   gather_facts: false
   tasks:
     - name: Stop the web server on the holder
-      ansible.builtin.systemd_service:
+      ansible.builtin.systemd:
         name: molecule-web
         state: stopped
       when: inventory_hostname == test_holder[0]
@@ -71,12 +71,12 @@
   gather_facts: false
   tasks:
     - name: Start the web server on the old holder
-      ansible.builtin.systemd_service:
+      ansible.builtin.systemd:
         name: molecule-web
         state: started
       when: inventory_hostname == test_holder[0]
 
-    - name: Wait for the old holder's checks to pass again
+    - name: Wait out the check intervals
       ansible.builtin.wait_for:
         timeout: 10
 

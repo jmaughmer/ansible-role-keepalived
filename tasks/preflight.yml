@@ -173,6 +173,10 @@
 
 # ---------------------------------------------------------------------------
 # Every host that shares an address has to agree on it.
+#
+# The facts.yml barrier has run by now, so every host in the play has
+# published _ka_resolved/_ka_final; the default([]) below only covers hosts
+# outside the play.
 # ---------------------------------------------------------------------------
 - name: Preflight | Verify hosts sharing an address agree on it
   vars:
@@ -234,6 +238,8 @@
     - not (keepalived_allow_limit | bool)
 
 - name: Preflight | Verify every host sharing an address has its own priority
+  # Safe to read every host's _ka_final here: the facts.yml barrier has run,
+  # so no host in the play is mid-rewrite or missing its facts yet.
   vars:
     _ka_clashes: >-
       {%- set found = [] -%}

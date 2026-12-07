@@ -45,7 +45,18 @@
        + (['net.ipv6.ip_nonlocal_bind'] if (_ka_ipv6_nonlocal_sysctl.stat.exists | default(false)) else []) }}
   when: keepalived_nonlocal_bind | bool
 
-- name: System | Remove nonlocal_bind sysctl override when disabled
+- name: System | Clear nonlocal_bind sysctls when disabled
+  ansible.posix.sysctl:
+    name: "{{ item }}"
+    sysctl_file: /etc/sysctl.d/90-keepalived.conf
+    state: absent
+    reload: true
+  loop:
+    - net.ipv4.ip_nonlocal_bind
+    - net.ipv6.ip_nonlocal_bind
+  when: not (keepalived_nonlocal_bind | bool)
+
+- name: System | Remove the sysctl drop-in when disabled
   ansible.builtin.file:
     path: /etc/sysctl.d/90-keepalived.conf
     state: absent
@@ -59,6 +70,31 @@
   failed_when: false
   check_mode: false
   when: keepalived_manage_firewall | bool
+
+- name: System | Find the firewalld zone of the instance interfaces
+  ansible.builtin.command:
+    cmd: "firewall-cmd --get-zone-of-interface={{ item }}"
+  register: _ka_if_zone
+  changed_when: false
+  failed_when: false
+  loop: "{{ _ka_instances | map(attribute='interface') | unique | list }}"
+  when:
+    - keepalived_manage_firewall | bool
+    - (_ka_firewalld_state.stdout | default('') | trim) == 'active'
+
+- name: System | Warn when the VIP interface is in a different zone
+  ansible.builtin.debug:
+    msg: >-
+      Interface {{ item.item }} is in firewalld zone '{{ item.stdout | trim }}', but rules are
+      being added to '{{ keepalived_firewall_zone }}'. If VRRP or the service ports do not get
+      through, set keepalived_firewall_zone or move the rules to the interface's zone.
+  loop: "{{ _ka_if_zone.results | default([]) }}"
+  when:
+    - keepalived_manage_firewall | bool
+    - (_ka_firewalld_state.stdout | default('') | trim) == 'active'
+    - item.stdout is defined
+    - (item.rc | default(1)) == 0
+    - (item.stdout | trim) != keepalived_firewall_zone
 
 - name: System | Accept VRRP in firewalld
   ansible.posix.firewalld:
