@@ -113,7 +113,7 @@ keepalived_instances:
 | `name` | yes | | Letters, digits, `_`, `.` and `-`; unique on the host. Names the VRRP instance. |
 | `address` | yes | | IPv4 or IPv6 address, with an optional prefix length. Unique across instances. |
 | `virtual_router_id` | yes | | 1-255. Unique per address family among all VRRP routers on the network, including ones this role does not manage. |
-| `interface` | | `keepalived_interface` (the default route's interface) | Interface the address is added to. |
+| `interface` | | `keepalived_interface` (the IPv4 default route's interface, falling back to IPv6) | Interface the address is added to. |
 | `group` | | the group named like the instance, if there is one | Inventory group of the hosts sharing the address. Gives the order of preference and the unicast peers. Without one, the hosts in the play that list the instance share it. |
 | `priority` | | from the group order | 1-254; the highest healthy host holds the address. |
 | `preempt` | | `keepalived_preempt` (`false`) | |

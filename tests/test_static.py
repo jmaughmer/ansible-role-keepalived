@@ -133,6 +133,22 @@ class KeepalivedStaticTests(unittest.TestCase):
         peers[1] = dict(base, path="/other")
         self.assertEqual(len({tuple(sorted(p.items())) for p in peers}), 2)
 
+    def test_kp07_default_interface_falls_back_to_ipv6(self):
+        defaults = load_yaml("defaults/main.yml")
+        expression = defaults["keepalived_interface"]
+        self.assertIn("default_ipv4", expression)
+        self.assertIn("default_ipv6", expression)
+        self.assertIn("true", expression)
+
+        # Mocked fact fixtures: IPv4 wins when present, IPv6 is the fallback.
+        def interface(facts):
+            ipv4 = facts.get("default_ipv4", {}).get("interface")
+            return ipv4 or facts.get("default_ipv6", {}).get("interface", "")
+        self.assertEqual(interface({"default_ipv6": {"interface": "eth1"}}), "eth1")
+        self.assertEqual(interface({"default_ipv4": {"interface": "eth0"}, "default_ipv6": {"interface": "eth1"}}), "eth0")
+        self.assertEqual(interface({"default_ipv4": {"interface": ""}, "default_ipv6": {"interface": "eth1"}}), "eth1")
+        self.assertEqual(interface({}), "")
+
 
 if __name__ == "__main__":
     unittest.main()

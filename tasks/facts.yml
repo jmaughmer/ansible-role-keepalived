@@ -6,7 +6,7 @@
 - name: Facts | Gather network facts
   ansible.builtin.setup:
     gather_subset: [min, network]
-  when: ansible_facts['default_ipv4'] is not defined or ansible_facts['interfaces'] is not defined
+  when: ansible_facts['default_ipv4'] is not defined or ansible_facts['default_ipv6'] is not defined or ansible_facts['interfaces'] is not defined
 
 # Facts outlive the play, so start from nothing.
 - name: Facts | Reset the resolved instances

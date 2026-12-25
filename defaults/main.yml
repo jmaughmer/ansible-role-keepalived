@@ -50,7 +50,11 @@ keepalived_supported_distributions:
 keepalived_instances: []
 
 # Interface the addresses are added to when an instance does not name one.
-keepalived_interface: "{{ (ansible_facts['default_ipv4'] | default({})).interface | default('') }}"
+# Prefer the IPv4 default route, but fall back to the IPv6 default route on
+# IPv6-only hosts.
+keepalived_interface: >-
+  {{ (ansible_facts['default_ipv4'] | default({})).interface
+     | default((ansible_facts['default_ipv6'] | default({})).interface | default(''), true) }}
 
 # Defaults for every instance's `check`. A check that fails `fall` times in a row
 # takes the host out of the election (FAULT) until it passes `rise` times.
