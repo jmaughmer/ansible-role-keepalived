@@ -157,6 +157,7 @@
       - keepalived_firewall_ports | reject('match', _ka_firewall_port_re) | list | length == 0
       - keepalived_manage_firewall | string | lower in ['true', 'false']
       - keepalived_allow_limit | string | lower in ['true', 'false']
+      - keepalived_allow_firewall_zone_mismatch | string | lower in ['true', 'false']
       - keepalived_fapolicyd_trust | string | lower in ['auto', 'true', 'false']
       - keepalived_fapolicyd_trust_file | string is match(_ka_name_re)
       - keepalived_wait_for_address | string | lower in ['true', 'false']
@@ -165,11 +166,51 @@
       - keepalived_global_defs_extra is not string
     fail_msg: >-
       keepalived_firewall_ports entries must look like 5601/tcp or 5044-5045/tcp;
-      keepalived_manage_firewall, keepalived_allow_limit and keepalived_wait_for_address must be
-      true or false; keepalived_fapolicyd_trust must be auto, true or false;
+      keepalived_manage_firewall, keepalived_allow_limit,
+      keepalived_allow_firewall_zone_mismatch and keepalived_wait_for_address must be true or false;
+      keepalived_fapolicyd_trust must be auto, true or false;
       keepalived_fapolicyd_trust_file must match [A-Za-z0-9_.-]+; keepalived_wait_timeout a number
       of seconds; keepalived_global_defs_extra a list of lines.
     quiet: true
+
+# Read-only firewalld discovery happens before any firewall module is called.
+# A mismatched receiving-interface zone would make the new rules ineffective.
+- name: Preflight | Check whether firewalld is running
+  ansible.builtin.command:  # noqa: command-instead-of-module - read-only state probe
+    cmd: systemctl is-active firewalld
+  register: _ka_firewalld_state
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: keepalived_manage_firewall | bool
+
+- name: Preflight | Find the firewalld zone of the instance interfaces
+  ansible.builtin.command:
+    cmd: "firewall-cmd --get-zone-of-interface={{ item }}"
+  register: _ka_if_zone
+  changed_when: false
+  failed_when: false
+  loop: "{{ _ka_instances | map(attribute='interface') | unique | list }}"
+  when:
+    - keepalived_manage_firewall | bool
+    - (_ka_firewalld_state.stdout | default('') | trim) == 'active'
+
+- name: Preflight | Verify the firewalld zone matches each VIP interface
+  ansible.builtin.assert:
+    that:
+      - ((item.rc | default(1) == 0) and (item.stdout | trim == keepalived_firewall_zone)) or (keepalived_allow_firewall_zone_mismatch | bool)
+    fail_msg: >-
+      Interface {{ item.item }} is in firewalld zone '{{ item.stdout | default('unknown') | trim }}', but
+      keepalived_firewall_zone is '{{ keepalived_firewall_zone }}'. Set the zone to the receiving
+      interface's zone, move the interface, or explicitly set
+      keepalived_allow_firewall_zone_mismatch: true if the rules are intentionally managed elsewhere.
+    quiet: true
+  loop: "{{ _ka_if_zone.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when:
+    - keepalived_manage_firewall | bool
+    - (_ka_firewalld_state.stdout | default('') | trim) == 'active'
 
 # ---------------------------------------------------------------------------
 # Every host that shares an address has to agree on it.

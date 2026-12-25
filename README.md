@@ -199,12 +199,13 @@ Run it after the services, so the addresses come up on hosts whose service alrea
 
 ## Firewall
 
-With `keepalived_manage_firewall` (on by default) the role accepts VRRP (IP protocol 112) in firewalld, permanently and immediately, in `keepalived_firewall_zone`. firewalld evaluates traffic against the zone bound to the *receiving interface*, so when an instance's interface sits in a different zone than `keepalived_firewall_zone` — a common multi-homed or hardened setup — the rules do not apply to it and the role warns about the mismatch. On Ubuntu, while ufw is active, it adds ufw rules for VRRP and the ports instead (commented `keepalived`). It never starts or enables a firewall.
+With `keepalived_manage_firewall` (on by default) the role accepts VRRP (IP protocol 112) in firewalld, permanently and immediately, in `keepalived_firewall_zone`. firewalld evaluates traffic against the zone bound to the *receiving interface*, so when an instance's interface sits in a different zone than `keepalived_firewall_zone` — a common multi-homed or hardened setup — preflight fails instead of adding ineffective rules. Set `keepalived_allow_firewall_zone_mismatch: true` only for an intentional mismatch with rules managed elsewhere. On Ubuntu, while ufw is active, it adds ufw rules for VRRP and the ports instead (commented `keepalived`). It never starts or enables a firewall.
 
 | Variable | Default | |
 |---|---|---|
 | `keepalived_manage_firewall` | `true` | Set to `false` to manage the firewall yourself |
 | `keepalived_firewall_zone` | `public` | firewalld zone the rules go in |
+| `keepalived_allow_firewall_zone_mismatch` | `false` | Explicit opt-in to manage rules for a different receiving-interface zone |
 | `keepalived_firewall_ports` | `[]` | Service ports reached through the addresses, e.g. `["5601/tcp"]` |
 
 If neither firewalld nor ufw is running the role says what still has to be allowed rather than failing.

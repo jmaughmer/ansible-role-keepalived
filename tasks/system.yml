@@ -62,27 +62,7 @@
     state: absent
   when: not (keepalived_nonlocal_bind | bool)
 
-- name: System | Check whether firewalld is running
-  ansible.builtin.command:  # noqa: command-instead-of-module - only reads the state, which must not fail when the unit is absent
-    cmd: systemctl is-active firewalld
-  register: _ka_firewalld_state
-  changed_when: false
-  failed_when: false
-  check_mode: false
-  when: keepalived_manage_firewall | bool
-
-- name: System | Find the firewalld zone of the instance interfaces
-  ansible.builtin.command:
-    cmd: "firewall-cmd --get-zone-of-interface={{ item }}"
-  register: _ka_if_zone
-  changed_when: false
-  failed_when: false
-  loop: "{{ _ka_instances | map(attribute='interface') | unique | list }}"
-  when:
-    - keepalived_manage_firewall | bool
-    - (_ka_firewalld_state.stdout | default('') | trim) == 'active'
-
-- name: System | Warn when the VIP interface is in a different zone
+- name: System | Report an intentional VIP interface zone mismatch
   ansible.builtin.debug:
     msg: >-
       Interface {{ item.item }} is in firewalld zone '{{ item.stdout | trim }}', but rules are
@@ -95,6 +75,7 @@
     - item.stdout is defined
     - (item.rc | default(1)) == 0
     - (item.stdout | trim) != keepalived_firewall_zone
+    - keepalived_allow_firewall_zone_mismatch | bool
 
 - name: System | Accept VRRP in firewalld
   ansible.posix.firewalld:

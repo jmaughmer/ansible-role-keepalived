@@ -184,6 +184,27 @@ class KeepalivedStaticTests(unittest.TestCase):
         self.assertEqual(tls_result(True, False), ([], False))
         self.assertEqual(tls_result(True, True, "/ca.pem"), (["--cacert", "/ca.pem"], True))
 
+    def test_kp10_firewalld_zone_mismatch_fails_before_rules(self):
+        preflight = load_yaml("tasks/preflight.yml")
+        zone_check = task_named(preflight, "Preflight | Verify the firewalld zone matches each VIP interface")
+        condition = zone_check["ansible.builtin.assert"]["that"][0]
+        self.assertIn("keepalived_allow_firewall_zone_mismatch", condition)
+        self.assertIn("item.stdout", condition)
+        settings = task_named(preflight, "Preflight | Verify settings")
+        self.assertTrue(any("keepalived_allow_firewall_zone_mismatch" in condition for condition in settings["ansible.builtin.assert"]["that"]))
+        system = load_yaml("tasks/system.yml")
+        self.assertNotIn("System | Check whether firewalld is running", [task.get("name") for task in system])
+        accept = task_named(system, "System | Accept VRRP in firewalld")
+        self.assertIn("_ka_firewalld_state", str(accept["when"]))
+
+        # Mocked firewalld zone fixtures.
+        def zone_allowed(actual, desired="public", override=False, rc=0):
+            return (rc == 0 and actual == desired) or override
+        self.assertTrue(zone_allowed("public"))
+        self.assertFalse(zone_allowed("internal"))
+        self.assertTrue(zone_allowed("internal", override=True))
+        self.assertFalse(zone_allowed("", rc=1))
+
 
 if __name__ == "__main__":
     unittest.main()

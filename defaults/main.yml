@@ -152,8 +152,10 @@ keepalived_allow_limit: false
 # ufw on Ubuntu. Rules are only added while the firewall is running.
 keepalived_manage_firewall: true
 # firewalld only. firewalld applies a zone to the interface it is bound to, so
-# this must match the zone the VIP interfaces sit in; the role warns on a mismatch.
+# this must match the zone the VIP interfaces sit in; mismatches fail preflight.
 keepalived_firewall_zone: public
+# Explicit opt-in for an intentional mismatch (for example, rules managed elsewhere).
+keepalived_allow_firewall_zone_mismatch: false
 # Service ports reached through the virtual addresses, e.g. ["5601/tcp"]. The
 # service roles open them already; list them here too when this role may run
 # on its own.
