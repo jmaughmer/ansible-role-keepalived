@@ -231,6 +231,21 @@ class KeepalivedStaticTests(unittest.TestCase):
         for value in ("1/tcp", "65535/tcp", "5044-5045/tcp", "1-65535/udp"):
             self.assertTrue(valid(value), value)
 
+    def test_x01_molecule_fails_closed_and_has_no_raw_run_guide(self):
+        scenario = load_yaml("molecule/default/molecule.yml")
+        for index, platform in enumerate(scenario["platforms"]):
+            expected = "${LAB_VMID_%d:?LAB_VMID_%d is required; use mlab on the control CT}" % (index, index)
+            self.assertEqual(platform["newid"], expected)
+        self.assertNotIn("destroy", scenario["scenario"]["test_sequence"])
+        molecule_text = (ROOT / "molecule/default/molecule.yml").read_text(encoding="utf-8")
+        self.assertNotIn("9290", molecule_text)
+        self.assertNotIn("9291", molecule_text)
+        self.assertNotIn("9292", molecule_text)
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        code_lines = [line.strip() for line in readme.splitlines() if line.strip().startswith(("molecule ", "LAB_TEMPLATE=", "MOLECULE_"))]
+        self.assertFalse(any(line.startswith("molecule ") for line in code_lines))
+        self.assertIn("/root/labnet/mlab test -s default", readme)
+
 
 if __name__ == "__main__":
     unittest.main()

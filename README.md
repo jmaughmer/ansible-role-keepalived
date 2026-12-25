@@ -244,39 +244,31 @@ VRRP on real interfaces (firewalld rules are verified only on guests whose image
 runs it; the current lab templates ship without firewalld): `ka-default-web1` and `ka-default-web2`, which share two
 addresses (`.240` and `.241` of their labnet /24, outside the lab's DHCP range) in front of a
 small web server on port 8080, and `ka-default-client`. One address carries an `http` check and
-the inventory group `web`, the other a `tcp` check and no group. The sequence is destroy →
-syntax → create → prepare → converge → idempotence → check → side effect → verify → destroy
-(`check` converges in check mode on the installed hosts, which must not fail):
+the inventory group `web`, the other a `tcp` check and no group. The sequence is
+syntax → create → prepare → converge → idempotence → check → side effect → verify, with no raw
+destroy actions (`check` converges in check mode on the installed hosts, which must not fail):
 
 - **side effect** ([`side_effect.yml`](molecule/default/side_effect.yml)): the web server on the host holding the addresses is stopped, and both addresses must move to the other host; it is started again, and they must stay where they are;
 - **verify** ([`verify.yml`](molecule/default/verify.yml)): keepalived is running and enabled; the configuration passes `keepalived --config-test` and holds the expected priorities and checks; the helper belongs to root and runs as the script user; each address is held by exactly one host; and the client reaches the same web server through both.
 
-Tests run on the lab's molecule control machine: `molecule`, `molecule-proxmox` and the role's
-collections are preinstalled there, and the driver's connection secrets and SSH key live only in
-its own config files. Nothing lab-specific is in this repo beyond the fleet template name and the
-default VMID band (9290–9292); hosts, tokens and subnets never leave the control machine. The Test
-Lab project's `molecule-labnet/` directory documents the lab itself. `LAB_TEMPLATE` picks the guest
-release (default `template-alma9`; also `template-alma10`), and `MOLECULE_KEEPALIVED_UNICAST=true`
-runs the whole scenario with unicast peers instead of multicast:
+Tests run only on the lab's molecule control machine through its `mlab` wrapper. Raw Molecule
+invocation is prohibited, even when VMIDs are explicitly supplied. `mlab` claims a free ephemeral
+VMID band and an isolated ephemeral directory per run, and exports the required `LAB_VMID_0..2`
+values; the scenario has no VMID fallbacks and fails closed if they are absent. The driver's
+connection secrets and SSH key live only in its own config files. The Test Lab project's
+`molecule-labnet/` directory documents the lab itself. `LAB_TEMPLATE` picks the guest release
+(default `template-alma9`; also `template-alma10`), and `MOLECULE_KEEPALIVED_UNICAST=true` runs
+the whole scenario with unicast peers instead of multicast:
 
 ```bash
-molecule test                                    # AlmaLinux 9, SELinux enforcing
-LAB_TEMPLATE=template-alma10 molecule test       # the other EL release
-MOLECULE_KEEPALIVED_UNICAST=true molecule test   # unicast VRRP
-```
-
-The VMIDs come from `LAB_VMID_0..2` and default to the pinned 9290–9292 band, so a plain
-`molecule test` means one lab run of this repo at a time. For several runs of this repo at once,
-use the lab's `mlab` wrapper, which claims a free VMID band (and an isolated ephemeral directory)
-per run:
-
-```bash
-/root/labnet/mlab test -s default               # parallel-safe run on the control machine
+/root/labnet/mlab test -s default
+LAB_TEMPLATE=template-alma10 /root/labnet/mlab test -s default
+MOLECULE_KEEPALIVED_UNICAST=true /root/labnet/mlab test -s default
 ```
 
 Lint with `yamllint .` and `ansible-lint` (configured by [`.yamllint`](.yamllint) and
-[`.ansible-lint`](.ansible-lint)). There is no CI; run the lint and Molecule from the control
-machine.
+[`.ansible-lint`](.ansible-lint)). There is no CI; run static lint checks locally and run the
+scenario only through `mlab` on the control machine.
 
 Not covered by the scenario: settings preflight must refuse, each in its own check (the removed
 `preflight` container scenario); fapolicyd trust entries (needs fapolicyd running); and the
