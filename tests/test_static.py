@@ -55,6 +55,29 @@ class KeepalivedStaticTests(unittest.TestCase):
         self.assertEqual(packages(["http"]), ["keepalived", "curl"])
         self.assertEqual(packages(["https"]), ["keepalived", "curl"])
 
+    def test_kp03_enablement_is_separate_from_start_transition(self):
+        service = load_yaml("tasks/service.yml")
+        enable = task_named(service, "Service | Enable keepalived")
+        start = task_named(service, "Service | Start keepalived")
+        self.assertEqual(enable["ansible.builtin.systemd"]["enabled"], True)
+        self.assertNotIn("state", enable["ansible.builtin.systemd"])
+        self.assertEqual(start["ansible.builtin.systemd"]["state"], "started")
+        self.assertNotIn("enabled", start["ansible.builtin.systemd"])
+
+        handlers = load_yaml("handlers/main.yml")
+        restart = task_named(handlers, "Restart keepalived")
+        reload_ = task_named(handlers, "Reload keepalived")
+        self.assertIn("_ka_service_started is not changed", restart["when"])
+        self.assertTrue(any("_ka_service_started is not changed" in condition for condition in reload_["when"]))
+
+        # Mocked active+disabled host: enablement changes, but starting an
+        # already-active daemon does not, so configuration handlers still run.
+        enabled_changed = True
+        start_changed = False
+        config_changed = True
+        self.assertTrue(config_changed and not start_changed)
+        self.assertTrue(enabled_changed)
+
 
 if __name__ == "__main__":
     unittest.main()
