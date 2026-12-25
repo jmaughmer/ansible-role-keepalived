@@ -316,6 +316,18 @@ resolver=$(awk '/^nameserver/{print $2; exit}' "$MOCK_RESOLV")
         self.assertIn("VLAN 10", molecule)
         self.assertIn("bridge=vmbr0,tag=10", molecule)
 
+    def test_x06_logstash_example_declares_vip_certificate_sans(self):
+        example = load_yaml("examples/inventory/group_vars/logstash/main.yml")
+        names = example["logstash_ssl_certificate_names"]
+        self.assertIn("{{ inventory_hostname }}", names)
+        self.assertIn("logstash.example.com", names)
+        self.assertIn("192.0.2.11", names)
+        text = (ROOT / "examples/inventory/group_vars/logstash/main.yml").read_text(encoding="utf-8")
+        self.assertIn("manual ssl_certificates", text)
+        self.assertIn("take precedence", text)
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("logstash.example.com` and `192.0.2.11", readme)
+
 
 if __name__ == "__main__":
     unittest.main()

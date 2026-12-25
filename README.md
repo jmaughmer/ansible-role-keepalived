@@ -194,7 +194,7 @@ Run it after the services, so the addresses come up on hosts whose service alrea
 - **Certificates.** Clients verify the name behind the address, so add it to each host's certificate. With [ansible-role-elastic-tls](https://github.com/jmaughmer/ansible-role-elastic-tls), list it in that group's `elastic_tls_certificates` SANs.
 - **Kibana:** set `kibana_server_public_base_url` to the address's name. An `https` check on `/api/status` follows Kibana's own readiness: it answers 503 while starting or migrating.
 - **Fleet Server:** put the address's name in `elastic_fleet_public_urls`, so agents enroll and connect through it. Its `/api/status` answers 200 only while it is healthy.
-- **Logstash:** senders that take only one destination, such as syslog devices, send to the address. The Logstash role opens its own ports; list them in `keepalived_firewall_ports` as well if you run this role on its own.
+- **Logstash:** senders that take only one destination, such as syslog devices, send to the address. Every node certificate must include its own name plus `logstash.example.com` and `192.0.2.11`; the example sets `logstash_ssl_certificate_names` accordingly. Manual `ssl_certificates` entries take precedence, so replace/remove them when using generated certificates. The Logstash role opens its own ports; list them in `keepalived_firewall_ports` as well if you run this role on its own.
 - **Elasticsearch** doesn't need it: its clients take a list of nodes.
 
 ## Firewall

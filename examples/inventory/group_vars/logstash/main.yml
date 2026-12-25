@@ -8,3 +8,13 @@ keepalived_instances:
     check:
       type: tcp
       port: 5514
+
+# Certificate SAN contract for the Logstash role when this inventory is used:
+# every node certificate must cover its own name and both the VIP DNS name and
+# IP. The Logstash example's manual ssl_certificates host_vars take precedence
+# over generated certificates; replace those entries with certificates carrying
+# all of these names, or remove them to use the elastic_tls generation path.
+logstash_ssl_certificate_names:
+  - "{{ inventory_hostname }}"
+  - logstash.example.com
+  - 192.0.2.11
