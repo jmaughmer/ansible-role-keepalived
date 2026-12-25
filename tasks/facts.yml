@@ -39,10 +39,12 @@
       {{ keepalived_instances | select('mapping') | selectattr('address', 'defined')
          | map(attribute='address') | map('string') | map('split', '/') | map('first') | list }}
     _ka_if_address: >-
-      {{ (_ka_if_facts.ipv4.address | default(''))
+      {{ (([_ka_if_facts.ipv4.address | default('')]
+           + (_ka_if_facts.ipv4_secondaries | default([]) | map(attribute='address') | list))
+          | reject('equalto', '') | reject('in', _ka_vips) | first | default(''))
          if _ka_family == 'inet'
          else (_ka_if_facts.ipv6 | default([]) | selectattr('scope', 'equalto', 'global')
-               | map(attribute='address') | reject('in', _ka_vips) | first | default('')) }}
+               | map(attribute='address') | reject('in', _ka_vips) | first | default(''))) }}
     _ka_group: >-
       {{ _ka_instance.group | default(_ka_name if _ka_name in groups else '', true) | string }}
     _ka_item:
