@@ -4,7 +4,9 @@
 # not abort them, and are retried if the download itself fails.
 - name: Install | Install keepalived (dnf)
   ansible.builtin.dnf:
-    name: "{{ keepalived_packages }}"
+    name: >-
+      {{ keepalived_packages
+         + (['curl'] if (_ka_instances | selectattr('check.type', 'in', ['http', 'https']) | list | length > 0) else []) }}
     state: present
     lock_timeout: "{{ keepalived_dnf_lock_timeout }}"
   async: "{{ 0 if ansible_check_mode else keepalived_download_async_timeout }}"

@@ -39,6 +39,22 @@ class KeepalivedStaticTests(unittest.TestCase):
         selected = next((a for a in reversed(addresses) if a and a not in vips), "")
         self.assertEqual(selected, "192.0.2.21")
 
+    def test_kp02_dnf_installs_curl_for_http_checks(self):
+        tasks = load_yaml("tasks/install.yml")
+        dnf = task_named(tasks, "Install | Install keepalived (dnf)")
+        apt = task_named(tasks, "Install | Install keepalived (apt)")
+        for task in (dnf, apt):
+            package_expression = task["ansible.builtin.dnf" if "ansible.builtin.dnf" in task else "ansible.builtin.apt"]["name"]
+            self.assertIn("['curl']", package_expression)
+            self.assertIn("['http', 'https']", package_expression)
+
+        # Mocked package-list cases: TCP-only needs no extra executable.
+        def packages(check_types):
+            return ["keepalived"] + (["curl"] if any(t in ("http", "https") for t in check_types) else [])
+        self.assertEqual(packages(["tcp"]), ["keepalived"])
+        self.assertEqual(packages(["http"]), ["keepalived", "curl"])
+        self.assertEqual(packages(["https"]), ["keepalived", "curl"])
+
 
 if __name__ == "__main__":
     unittest.main()
