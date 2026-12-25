@@ -210,13 +210,13 @@ With `keepalived_manage_firewall` (on by default) the role accepts VRRP (IP prot
 | `keepalived_allow_firewall_zone_mismatch` | `false` | Explicit opt-in to manage rules for a different receiving-interface zone |
 | `keepalived_firewall_ports` | `[]` | Service ports reached through the addresses, e.g. `["5601/tcp"]` |
 
-If neither firewalld nor ufw is running the role says what still has to be allowed rather than failing.
+Firewall management is deliberately additive: changing `keepalived_firewall_ports` to `[]` or removing an entry does not delete an existing rule. Remove stale role-owned rules explicitly if that is the desired policy; unrelated administrator rules are never purged. If neither firewalld nor ufw is running the role says what still has to be allowed rather than failing.
 
 ## Hardened hosts (FIPS, SELinux, fapolicyd)
 
 The role is meant to run on hosts with the DISA STIG applied.
 
-- **fapolicyd.** Ansible needs no rule of its own while it runs as root; see the [Kibana role's README](https://github.com/jmaughmer/ansible-role-kibana#fapolicyd). fapolicyd refuses to run programs and scripts rpm did not install, so with `keepalived_fapolicyd_trust: auto` the role adds the health check helper to the trust database (`/etc/fapolicyd/trust.d/ansible-keepalived`) when fapolicyd is running, and rewrites the entry when the helper changes. A `script` check's own command has to be trusted too.
+- **fapolicyd.** Ansible needs no rule of its own while it runs as root; see the [Kibana role's README](https://github.com/jmaughmer/ansible-role-kibana#fapolicyd). fapolicyd refuses to run programs and scripts rpm did not install, so with `keepalived_fapolicyd_trust: auto` the role adds the health check helper to the trust database (`/etc/fapolicyd/trust.d/ansible-keepalived`) when fapolicyd is running, and rewrites the entry when the helper changes. The role records its desired filename in `/etc/keepalived/fapolicyd-trust-state`; disabling trust or renaming the file removes the stale role-owned trust file and reloads fapolicyd when active, without touching unrelated entries. A `script` check's own command has to be trusted too.
 - **SELinux.** keepalived runs confined as `keepalived_t`. The helper lives in `/usr/libexec/keepalived`, which the policy labels `keepalived_unconfined_script_exec_t`, so checks can reach any port without changing booleans. A `script` check elsewhere runs confined, and may need `keepalived_connect_any`.
 - **FIPS.** Nothing to do: VRRP version 3 has no authentication, and the checks only open connections.
 - **Health checks run unprivileged** (`enable_script_security`, `script_user keepalived_script`), and keepalived refuses scripts in paths that user could change.

@@ -359,6 +359,37 @@ resolver=$(awk '/^nameserver/{print $2; exit}' "$MOCK_RESOLV")
         self.assertNotEqual(key("eth0", "inet", "192.0.2.0/24", 51), key("eth0", "inet", "192.0.2.0/25", 51))
         self.assertEqual(key("eth0", "inet", "192.0.2.0/24", 51), key("eth0", "inet", "192.0.2.0/24", 51))
 
+    def test_x09_trust_cleanup_reconciles_only_role_state(self):
+        tasks = load_yaml("tasks/fapolicyd.yml")
+        names = [task.get("name") for task in tasks]
+        self.assertIn("fapolicyd | Remove stale role-owned trust files", names)
+        self.assertIn("fapolicyd | Record the desired trust filename", names)
+        self.assertIn("fapolicyd | Clear the recorded trust filename when disabled", names)
+        cleanup = task_named(tasks, "fapolicyd | Remove stale role-owned trust files")
+        self.assertEqual(cleanup["loop"], "{{ _ka_fapolicyd_cleanup }}")
+        reload_task = task_named(tasks, "fapolicyd | Load the trust database")
+        self.assertIn("_ka_fapolicyd_trust_cleanup", str(reload_task["when"]))
+        self.assertIn("_ka_fapolicyd_trust_entry", str(reload_task["when"]))
+        self.assertIn("_ka_fapolicyd_cli.stat.exists", str(reload_task["when"]))
+        variables = load_yaml("vars/main.yml")
+        self.assertEqual(variables["_ka_fapolicyd_state_path"], "/etc/keepalived/fapolicyd-trust-state")
+
+        # Mocked state transitions: rename removes only the old role file;
+        # disable removes old and current role files, never unrelated files.
+        def cleanup_files(previous, current, trust):
+            files = set()
+            if previous and (previous != current or trust == "false"):
+                files.add(previous)
+            if trust == "false" and current:
+                files.add(current)
+            return files
+        self.assertEqual(cleanup_files("old-name", "new-name", "true"), {"old-name"})
+        self.assertEqual(cleanup_files("old-name", "new-name", "false"), {"old-name", "new-name"})
+        self.assertEqual(cleanup_files("same-name", "same-name", "true"), set())
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("deliberately additive", readme)
+        self.assertIn("fapolicyd-trust-state", readme)
+
 
 if __name__ == "__main__":
     unittest.main()

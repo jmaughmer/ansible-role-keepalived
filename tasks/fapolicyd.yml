@@ -1,23 +1,76 @@
 ---
 # fapolicyd only lets bash read scripts it trusts, and its trust comes from the
-# rpm database, which does not know the health check helper.
+# rpm database, which does not know the health check helper. The small state
+# file records the last desired trust filename so disable/rename can remove the
+# role-owned entry without touching any other trust.d file.
 - name: fapolicyd | Check whether fapolicyd is running
-  ansible.builtin.command:  # noqa: command-instead-of-module - only reads the state, which must not fail when the unit is absent
+  ansible.builtin.command:  # noqa: command-instead-of-module - read-only state probe
     cmd: systemctl is-active fapolicyd
   register: _ka_fapolicyd_state
   changed_when: false
   failed_when: false
   check_mode: false
-  when: (keepalived_fapolicyd_trust | string | lower) == 'auto'
+
+- name: fapolicyd | Stat the recorded trust filename
+  ansible.builtin.stat:
+    path: "{{ _ka_fapolicyd_state_path }}"
+  register: _ka_fapolicyd_state_stat
+
+- name: fapolicyd | Read the recorded trust filename
+  ansible.builtin.slurp:
+    src: "{{ _ka_fapolicyd_state_path }}"
+  register: _ka_fapolicyd_state_raw
+  when: _ka_fapolicyd_state_stat.stat.exists
+
+- name: fapolicyd | Resolve the recorded trust filename
+  ansible.builtin.set_fact:
+    _ka_fapolicyd_previous_file: >-
+      {{ (_ka_fapolicyd_state_raw.content | default('') | b64decode | trim)
+         if _ka_fapolicyd_state_raw is defined else '' }}
+
+- name: fapolicyd | Validate the recorded trust filename
+  ansible.builtin.assert:
+    that:
+      - _ka_fapolicyd_previous_file | length == 0 or _ka_fapolicyd_previous_file is match(_ka_name_re)
+    fail_msg: >-
+      The fapolicyd state file {{ _ka_fapolicyd_state_path }} contains an invalid filename;
+      refusing to remove a path derived from it. Remove or correct that root-owned state file.
+    quiet: true
+
+- name: fapolicyd | Resolve stale trust files to remove
+  ansible.builtin.set_fact:
+    _ka_fapolicyd_cleanup: >-
+      {{ (([_ka_fapolicyd_previous_file] if _ka_fapolicyd_previous_file | length > 0 else [])
+          + ([keepalived_fapolicyd_trust_file] if (keepalived_fapolicyd_trust | string | lower) == 'false' else []))
+         | unique | list }}
+
+- name: fapolicyd | Check whether fapolicyd-cli is available
+  ansible.builtin.stat:
+    path: /usr/sbin/fapolicyd-cli
+  register: _ka_fapolicyd_cli
+
+- name: fapolicyd | Verify CLI for a required cleanup reload
+  ansible.builtin.assert:
+    that:
+      - (_ka_fapolicyd_cleanup | length == 0) or (_ka_fapolicyd_state.stdout | default('') | trim) != 'active' or _ka_fapolicyd_cli.stat.exists
+    fail_msg: >-
+      Stale role-owned trust state must be removed and fapolicyd reloaded, but
+      /usr/sbin/fapolicyd-cli is missing on {{ inventory_hostname }}. Install fapolicyd-cli
+      or remove the stale state manually before continuing.
+    quiet: true
+
+- name: fapolicyd | Remove stale role-owned trust files
+  ansible.builtin.file:
+    path: "/etc/fapolicyd/trust.d/{{ item }}"
+    state: absent
+  loop: "{{ _ka_fapolicyd_cleanup }}"
+  loop_control:
+    label: "{{ item }}"
+  register: _ka_fapolicyd_trust_cleanup
 
 - name: fapolicyd | Manage the trust entry
   when: _ka_fapolicyd_manage | bool
   block:
-    - name: fapolicyd | Verify fapolicyd-cli is available
-      ansible.builtin.stat:
-        path: /usr/sbin/fapolicyd-cli
-      register: _ka_fapolicyd_cli
-
     - name: fapolicyd | Report a missing fapolicyd-cli
       ansible.builtin.assert:
         that:
@@ -45,10 +98,29 @@
       register: _ka_fapolicyd_trust_entry
       when: _ka_helper_stat.stat.exists
 
-    - name: fapolicyd | Load the trust database  # noqa: no-handler - the trust must be live before keepalived starts
-      ansible.builtin.command:
-        cmd: /usr/sbin/fapolicyd-cli --update
-      changed_when: true
-      when:
-        - _ka_fapolicyd_trust_entry is changed
-        - not ansible_check_mode
+- name: fapolicyd | Record the desired trust filename
+  ansible.builtin.copy:
+    dest: "{{ _ka_fapolicyd_state_path }}"
+    content: "{{ keepalived_fapolicyd_trust_file }}\n"
+    owner: root
+    group: root
+    mode: "0600"
+  when: (keepalived_fapolicyd_trust | string | lower) != 'false'
+
+- name: fapolicyd | Clear the recorded trust filename when disabled
+  ansible.builtin.file:
+    path: "{{ _ka_fapolicyd_state_path }}"
+    state: absent
+  when: (keepalived_fapolicyd_trust | string | lower) == 'false'
+
+- name: fapolicyd | Load the trust database  # noqa: no-handler - the trust must be live before keepalived starts
+  ansible.builtin.command:
+    cmd: /usr/sbin/fapolicyd-cli --update
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - _ka_fapolicyd_cli.stat.exists
+    - (_ka_fapolicyd_state.stdout | default('') | trim) == 'active'
+    - >-
+      (_ka_fapolicyd_trust_cleanup is defined and _ka_fapolicyd_trust_cleanup is changed)
+      or (_ka_fapolicyd_trust_entry is defined and _ka_fapolicyd_trust_entry is changed)

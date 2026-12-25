@@ -36,6 +36,7 @@ _ka_fapolicyd_manage: >-
      if (keepalived_fapolicyd_trust | string | lower) != 'auto'
      else ((_ka_fapolicyd_state.stdout | default('') | trim) == 'active') }}
 _ka_fapolicyd_trust_path: "/etc/fapolicyd/trust.d/{{ keepalived_fapolicyd_trust_file }}"
+_ka_fapolicyd_state_path: /etc/keepalived/fapolicyd-trust-state
 
 # Address checks in preflight: an IPv4 or IPv6 address with an optional prefix
 # length. The IPv6 pattern only checks the characters; keepalived's own
