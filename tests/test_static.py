@@ -213,6 +213,24 @@ class KeepalivedStaticTests(unittest.TestCase):
         self.assertEqual(resolved, (ROOT / "examples/ansible.cfg").resolve())
         self.assertTrue(resolved.is_file())
 
+    def test_kp12_firewall_ports_enforce_numeric_bounds(self):
+        tasks = load_yaml("tasks/preflight.yml")
+        validation = task_named(tasks, "Preflight | Verify firewall port numbers and ranges")
+        conditions = validation["ansible.builtin.assert"]["that"]
+        self.assertIn("_ka_firewall_port_start >= 1", conditions)
+        self.assertIn("_ka_firewall_port_end <= 65535", conditions)
+        self.assertIn("_ka_firewall_port_start <= _ka_firewall_port_end", conditions)
+
+        # Mocked parser fixtures matching the task's single/range semantics.
+        def valid(value):
+            parts = value.split("/")[0].split("-")
+            start, end = int(parts[0]), int(parts[-1])
+            return 1 <= start and end <= 65535 and start <= end
+        for value in ("0/tcp", "65536/tcp", "5045-5044/tcp"):
+            self.assertFalse(valid(value), value)
+        for value in ("1/tcp", "65535/tcp", "5044-5045/tcp", "1-65535/udp"):
+            self.assertTrue(valid(value), value)
+
 
 if __name__ == "__main__":
     unittest.main()

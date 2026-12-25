@@ -173,6 +173,25 @@
       of seconds; keepalived_global_defs_extra a list of lines.
     quiet: true
 
+- name: Preflight | Verify firewall port numbers and ranges
+  ansible.builtin.assert:
+    that:
+      - item is string
+      - _ka_firewall_port_start >= 1
+      - _ka_firewall_port_end <= 65535
+      - _ka_firewall_port_start <= _ka_firewall_port_end
+    fail_msg: >-
+      Invalid keepalived_firewall_ports entry '{{ item }}': single ports and range endpoints must be
+      integers from 1 through 65535, and a range must have start <= end.
+    quiet: true
+  loop: "{{ keepalived_firewall_ports }}"
+  loop_control:
+    label: "{{ item }}"
+  vars:
+    _ka_firewall_port_parts: "{{ item.split('/') | first | split('-') }}"
+    _ka_firewall_port_start: "{{ _ka_firewall_port_parts | first | int }}"
+    _ka_firewall_port_end: "{{ _ka_firewall_port_parts | last | int }}"
+
 # Read-only firewalld discovery happens before any firewall module is called.
 # A mismatched receiving-interface zone would make the new rules ineffective.
 - name: Preflight | Check whether firewalld is running
