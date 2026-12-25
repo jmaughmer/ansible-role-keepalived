@@ -11,7 +11,7 @@ What it does:
 - Uses multicast by default, or unicast to the other hosts for networks that drop multicast.
 - Checks the settings on every host, and compares them across hosts, before changing anything: clashing router ids, hosts that disagree on an address, equal priorities, missing interfaces.
 - Tests the configuration with `keepalived --config-test` before it replaces the running one, and reloads rather than restarts.
-- After a change, waits until each address answers on its service port.
+- After a change, waits until each address is held by a host whose configured TCP, HTTP or HTTPS check passes.
 - Accepts VRRP in firewalld (or ufw on Ubuntu), and trusts its health check helper in fapolicyd.
 
 ## Requirements
@@ -229,7 +229,7 @@ The role installs one package and otherwise changes a few files, so slow links m
 - **VRRP version.** `keepalived_vrrp_version` defaults to 3, which carries IPv4 and IPv6. Use 2 only to match existing routers; IPv6 addresses need 3.
 - **Removing an address:** drop its entry and run the role; the reload removes it from the host holding it.
 - **Binding directly to the VIP:** services that listen on the virtual address itself rather than `0.0.0.0` need `keepalived_nonlocal_bind: true`.
-- **Readiness wait and extra `global_defs`:** `keepalived_wait_for_address` (`true`) waits up to `keepalived_wait_timeout` (`60` s) for TCP/HTTP(S) VIPs to answer; `keepalived_global_defs_extra` appends custom directives to `global_defs`.
+- **Readiness wait and extra `global_defs`:** `keepalived_wait_for_address` (`true`) waits up to `keepalived_wait_timeout` (`60` s) for a host to own each TCP/HTTP(S) VIP and pass its configured health check; `keepalived_global_defs_extra` appends custom directives to `global_defs`.
 
 ## Variables
 
@@ -300,7 +300,7 @@ ufw rules are no longer tested either).
 │   ├── fapolicyd.yml
 │   ├── configure.yml            # daemon options, keepalived.conf (config-tested)
 │   ├── service.yml
-│   └── wait_ready.yml           # each address answers on its port
+│   └── wait_ready.yml           # VIP ownership plus protocol-aware health
 ├── templates/
 ├── examples/
 └── molecule/                   # the lab default scenario

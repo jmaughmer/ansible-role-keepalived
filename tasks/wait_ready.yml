@@ -1,19 +1,69 @@
 ---
-# Runs once for the play. For every address with a tcp, http or https check,
-# waits until the check's port answers on the address, from a host that shares
-# it: some host has taken the address and its service is up.
-- name: Wait | Wait for each address to answer
-  ansible.builtin.wait_for:
-    host: "{{ item.vip }}"
-    port: "{{ item.check.port }}"
-    timeout: "{{ keepalived_wait_timeout }}"
-    msg: >-
-      Nothing answered on {{ item.vip }}:{{ item.check.port }} ({{ item.name }}) within
-      {{ keepalived_wait_timeout }} s. No host may have passed its check: see
-      `journalctl -u keepalived` on the hosts sharing it.
-  delegate_to: >-
-    {{ ansible_play_hosts | map('extract', hostvars) | selectattr('_ka_names', 'defined')
-       | selectattr('_ka_names', 'contains', item.name) | map(attribute='inventory_hostname') | first }}
+# Probe every peer independently. A probe succeeds only when that peer owns the
+# VIP and its configured health check passes; this avoids a false positive from
+# an unrelated listener or an unhealthy HTTP/TLS endpoint.
+- name: Wait | Probe VIP ownership and service health
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/timeout
+      - "{{ keepalived_wait_timeout }}"
+      - /bin/bash
+      - -c
+      - |
+        while true; do
+          if ip -o addr show | grep -F -- " {{ item.vip }}/" >/dev/null 2>&1; then
+            {{ _ka_ready_command }}
+            exit $?
+          fi
+          sleep 1
+        done
+  register: _ka_ready_probe
+  changed_when: false
+  failed_when: false
+  ignore_errors: true
+  loop: "{{ _ka_play_instances | selectattr('check.type', 'in', _ka_port_check_types) | list }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.vip }}:{{ item.check.port }}"
+  vars:
+    _ka_ready_host: "{{ item.check.host | default(item.local_address, true) | string }}"
+    _ka_ready_url: >-
+      {{ item.check.type ~ '://' ~ (('[' ~ _ka_ready_host ~ ']') if ':' in _ka_ready_host else _ka_ready_host)
+         ~ ':' ~ item.check.port ~ item.check.path }}
+    _ka_ready_tls: >-
+      {{ ('insecure' if not (item.check.validate_certs | bool) else item.check.ca_path | default('', true))
+         if item.check.type == 'https' else '' }}
+    _ka_ready_command: >-
+      {%- if item.check.type == 'tcp' -%}
+      {{ _ka_check_helper | quote }} tcp {{ _ka_ready_host | quote }} {{ item.check.port | quote }} {{ item.check.timeout | quote }}
+      {%- else -%}
+      {{ _ka_check_helper | quote }} http {{ _ka_ready_url | quote }} {{ item.check.timeout | quote }}{{ (' ' ~ (_ka_ready_tls | quote)) if _ka_ready_tls | length > 0 else '' }}
+      {%- endif -%}
+  when:
+    - not ansible_check_mode
+    - item.name in (_ka_names | default([]))
+
+# A failed or unreachable peer is not fatal by itself: another peer may hold
+# the VIP and pass. Require at least one successful holder for every instance.
+- name: Wait | Require a healthy holder for each address
+  ansible.builtin.assert:
+    that:
+      - _ka_ready_holders | length > 0
+    fail_msg: >-
+      No host both holds {{ item.vip }} and passes its {{ item.check.type }} check on
+      {{ item.vip }}:{{ item.check.port }} within {{ keepalived_wait_timeout }} s ({{ item.name }}).
+      See `journalctl -u keepalived` on the hosts sharing it.
+  vars:
+    _ka_ready_holders: >-
+      {%- set found = [] -%}
+      {%- for h in ansible_play_hosts -%}
+      {%- set probes = (hostvars[h]._ka_ready_probe | default({})).results | default([]) -%}
+      {%- for probe in probes | selectattr('item.name', 'equalto', item.name) -%}
+      {%- if probe.rc | default(1) == 0 -%}
+      {%- set _ = found.append(h) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {{ found }}
   loop: "{{ _ka_play_instances | selectattr('check.type', 'in', _ka_port_check_types) | list }}"
   loop_control:
     label: "{{ item.name }} {{ item.vip }}:{{ item.check.port }}"

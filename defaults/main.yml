@@ -129,9 +129,9 @@ keepalived_scripts_dir: /usr/libexec/keepalived
 # Unprivileged user the health checks run as (keepalived's script_user)
 keepalived_script_user: keepalived_script
 
-# After a change, wait until each address with a tcp, http or https check
-# answers on the check's port, from a host that shares it. Fails the run when no
-# host takes the address within keepalived_wait_timeout seconds.
+# After a change, wait until each address with a tcp, http or https check is
+# held by a host whose configured health check passes. Fails the run when no
+# such host is found within keepalived_wait_timeout seconds.
 keepalived_wait_for_address: true
 keepalived_wait_timeout: 60
 

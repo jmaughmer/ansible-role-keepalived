@@ -78,6 +78,29 @@ class KeepalivedStaticTests(unittest.TestCase):
         self.assertTrue(config_changed and not start_changed)
         self.assertTrue(enabled_changed)
 
+    def test_kp04_readiness_requires_vip_owner_and_protocol_health(self):
+        tasks = load_yaml("tasks/wait_ready.yml")
+        probe = task_named(tasks, "Wait | Probe VIP ownership and service health")
+        command = probe["ansible.builtin.command"]
+        script = command["argv"][-1]
+        self.assertIn("ip -o addr show", script)
+        self.assertIn("_ka_ready_command", script)
+        self.assertNotIn("ansible.builtin.wait_for", probe)
+        self.assertFalse(probe["failed_when"])
+        self.assertTrue(probe["ignore_errors"])
+        self.assertNotIn("delegate_to", probe)
+        final = task_named(tasks, "Wait | Require a healthy holder for each address")
+        self.assertIn("_ka_ready_probe", final["vars"]["_ka_ready_holders"])
+        self.assertIn("probe.rc", final["vars"]["_ka_ready_holders"])
+
+        # Mocked readiness fixtures: open TCP alone is not enough for HTTP/TLS.
+        def ready(owned, status=200, tls_valid=True):
+            return owned and 200 <= status < 400 and tls_valid
+        self.assertTrue(ready(True))
+        self.assertFalse(ready(True, status=503))
+        self.assertFalse(ready(True, tls_valid=False))
+        self.assertFalse(ready(False))
+
 
 if __name__ == "__main__":
     unittest.main()

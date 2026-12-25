@@ -1,0 +1,26 @@
+---
+# Check-mode-only fixture: no probe command is executed.
+- name: Render the readiness tasks with mocked inventory
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    _ka_play_instances:
+      - name: web
+        vip: 192.0.2.10
+        local_address: 192.0.2.20
+        check:
+          type: https
+          host: service.example.com
+          port: 443
+          path: /health
+          timeout: 1
+          validate_certs: true
+          ca_path: /tmp/example-ca.pem
+    _ka_names: [web]
+    _ka_check_helper: /usr/libexec/keepalived/ansible-keepalived-check
+    _ka_port_check_types: [tcp, http, https]
+    keepalived_wait_timeout: 1
+  tasks:
+    - name: Include readiness tasks
+      ansible.builtin.include_tasks: ../../tasks/wait_ready.yml
