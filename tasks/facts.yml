@@ -53,6 +53,9 @@
       address: "{{ _ka_address }}"
       vip: "{{ _ka_address.split('/') | first }}"
       family: "{{ _ka_family }}"
+      subnet: >-
+        {{ (_ka_address | ansible.utils.ipaddr('network') ~ '/' ~ (_ka_address | ansible.utils.ipaddr('prefix') | string))
+           if (_ka_address is match(_ka_ipv4_re) or _ka_address is match(_ka_ipv6_re)) else '' }}
       virtual_router_id: "{{ _ka_instance.virtual_router_id | default('') }}"
       interface: "{{ _ka_if }}"
       group: "{{ _ka_group }}"

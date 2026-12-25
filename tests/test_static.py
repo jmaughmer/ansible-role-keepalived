@@ -6,6 +6,7 @@ network mutations.  They complement (rather than replace) the controlled lab.
 """
 
 from pathlib import Path
+import ipaddress
 import os
 import subprocess
 import tempfile
@@ -327,6 +328,36 @@ resolver=$(awk '/^nameserver/{print $2; exit}' "$MOCK_RESOLV")
         self.assertIn("take precedence", text)
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("logstash.example.com` and `192.0.2.11", readme)
+
+    def test_x08_vrid_scope_and_peer_completeness_are_checked(self):
+        facts = load_yaml("tasks/facts.yml")
+        resolve = task_named(facts, "Facts | Resolve each instance")
+        self.assertIn("subnet", resolve["vars"]["_ka_item"])
+        self.assertIn("ansible.utils.ipaddr('network')", resolve["vars"]["_ka_item"]["subnet"])
+        preflight = load_yaml("tasks/preflight.yml")
+        local = task_named(preflight, "Preflight | Verify addresses do not clash on this host")
+        self.assertIn("map(attribute='subnet')", local["vars"]["_ka_vrid_keys"])
+        comparison = task_named(preflight, "Preflight | Verify hosts sharing an address agree on it")
+        self.assertIn("map(attribute='interface')", comparison["vars"]["_ka_disagree"])
+        self.assertIn("map(attribute='subnet')", comparison["vars"]["_ka_disagree"])
+        missing = task_named(preflight, "Preflight | Verify every intended peer is in the active play")
+        self.assertIn("_ka_play_final_instances", missing["vars"]["_ka_missing_peers"])
+        self.assertIn("i.members", missing["vars"]["_ka_missing_peers"])
+        self.assertIn("ansible_play_hosts", missing["vars"]["_ka_missing_peers"])
+        for requirements in ("requirements.yml", "examples/requirements.yml"):
+            self.assertIn("ansible.utils", load_yaml(requirements)["collections"][0]["name"])
+
+        # Mocked layer-2 scopes: equal VRIDs on different interfaces/subnets
+        # are distinct, while peers with different scopes cannot be compared.
+        def subnet(address):
+            network = ipaddress.ip_network(address, strict=False)
+            return "%s/%s" % (network.network_address, network.prefixlen)
+        self.assertEqual(subnet("192.0.2.10/24"), subnet("192.0.2.11/24"))
+        self.assertNotEqual(subnet("192.0.2.10/24"), subnet("192.0.2.10/25"))
+        key = lambda interface, family, network, vrid: (interface, family, network, vrid)
+        self.assertNotEqual(key("eth0", "inet", "192.0.2.0/24", 51), key("eth1", "inet", "192.0.2.0/24", 51))
+        self.assertNotEqual(key("eth0", "inet", "192.0.2.0/24", 51), key("eth0", "inet", "192.0.2.0/25", 51))
+        self.assertEqual(key("eth0", "inet", "192.0.2.0/24", 51), key("eth0", "inet", "192.0.2.0/24", 51))
 
 
 if __name__ == "__main__":

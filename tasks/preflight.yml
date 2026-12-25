@@ -135,7 +135,8 @@
   vars:
     _ka_vrid_keys: >-
       {{ _ka_instances | map(attribute='interface')
-         | zip(_ka_instances | map(attribute='family'), _ka_instances | map(attribute='virtual_router_id') | map('string'))
+         | zip(_ka_instances | map(attribute='family'), _ka_instances | map(attribute='subnet'),
+               _ka_instances | map(attribute='virtual_router_id') | map('string'))
          | map('join', '/') | list }}
   ansible.builtin.assert:
     that:
@@ -143,9 +144,9 @@
       - _ka_instances | map(attribute='vip') | unique | length == _ka_instances | length
       - _ka_vrid_keys | unique | length == _ka_vrid_keys | length
     fail_msg: >-
-      Each address on {{ inventory_hostname }} needs its own name, address and, per interface and
-      address family, its own virtual_router_id. Names: {{ _ka_instances | map(attribute='name') | join(', ') }};
-      addresses: {{ _ka_instances | map(attribute='vip') | join(', ') }}; interface/family/id:
+      Each address on {{ inventory_hostname }} needs its own name, address and, per interface,
+      layer-2 subnet and address family, its own virtual_router_id. Names: {{ _ka_instances | map(attribute='name') | join(', ') }};
+      addresses: {{ _ka_instances | map(attribute='vip') | join(', ') }}; interface/subnet/family/id:
       {{ _ka_vrid_keys | join(', ') }}.
     quiet: true
 
@@ -231,6 +232,29 @@
     - keepalived_manage_firewall | bool
     - (_ka_firewalld_state.stdout | default('') | trim) == 'active'
 
+# A group member omitted by --limit (or by a host pattern) has no resolved
+# facts. Refuse that unsafe default instead of silently checking only a subset.
+- name: Preflight | Verify every intended peer is in the active play
+  vars:
+    _ka_missing_peers: >-
+      {%- set found = [] -%}
+      {%- for i in _ka_play_final_instances -%}
+      {%- for h in i.members if h not in ansible_play_hosts -%}
+      {%- set _ = found.append(i.name ~ ':' ~ h) -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {{ found }}
+  ansible.builtin.assert:
+    that:
+      - _ka_missing_peers | length == 0
+    fail_msg: >-
+      These intended peers are outside the active play: {{ _ka_missing_peers | join(', ') }}.
+      Run all peers so interface/subnet and VRID checks can compare them, or explicitly set
+      keepalived_allow_limit: true to accept an unverified partial run.
+    quiet: true
+  run_once: true
+  when: not (keepalived_allow_limit | bool)
+
 # ---------------------------------------------------------------------------
 # Every host that shares an address has to agree on it.
 #
@@ -246,6 +270,8 @@
       {%- for i in _ka_play_instances -%}
       {%- set same = _ka_all | selectattr('name', 'equalto', i.name) | list -%}
       {%- if (same | map(attribute='address') | unique | list | length) > 1
+            or (same | map(attribute='interface') | unique | list | length) > 1
+            or (same | map(attribute='subnet') | unique | list | length) > 1
             or (same | map(attribute='virtual_router_id') | map('string') | unique | list | length) > 1
             or (same | map(attribute='group') | unique | list | length) > 1
             or (same | map(attribute='advert_int') | map('float') | unique | list | length) > 1
@@ -261,24 +287,26 @@
       - _ka_disagree | length == 0
     fail_msg: >-
       These instances differ between the hosts that list them: {{ _ka_disagree | join(', ') }}.
-      Every host has to give an instance the same address, virtual_router_id, group,
-      advert_int, keepalived_vrrp_version, keepalived_unicast and effective health check.
+      Every host has to give an instance the same address, interface, layer-2 subnet,
+      virtual_router_id, group, advert_int, keepalived_vrrp_version, keepalived_unicast
+      and effective health check.
     quiet: true
   run_once: true
 
 - name: Preflight | Verify different addresses do not share an id or an address
   vars:
     _ka_vrid_keys: >-
-      {{ _ka_play_instances | map(attribute='family')
-         | zip(_ka_play_instances | map(attribute='virtual_router_id') | map('string'))
+      {{ _ka_play_instances | map(attribute='interface')
+         | zip(_ka_play_instances | map(attribute='family'), _ka_play_instances | map(attribute='subnet'),
+               _ka_play_instances | map(attribute='virtual_router_id') | map('string'))
          | map('join', '/') | list }}
   ansible.builtin.assert:
     that:
       - _ka_vrid_keys | unique | length == _ka_vrid_keys | length
       - _ka_play_instances | map(attribute='vip') | unique | length == _ka_play_instances | length
     fail_msg: >-
-      Different instances must not share a virtual_router_id (per address family) or an address,
-      since hosts on one network would take them for the same one. Instances:
+      Different instances must not share a virtual_router_id within an interface, layer-2 subnet
+      and address family, or share an address, since hosts on one network would take them for the same one. Instances:
       {% for i in _ka_play_instances %}{{ i.name }}={{ i.address }} id {{ i.virtual_router_id }}{{ '; ' if not loop.last }}{% endfor %}.
     quiet: true
   run_once: true

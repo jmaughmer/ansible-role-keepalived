@@ -16,7 +16,7 @@ What it does:
 
 ## Requirements
 
-- **Control node:** ansible-core 2.15 or later, plus the `ansible.posix` (1.5.2 or later) and `community.general` (10.3.0 or later, for ufw's `vrrp` protocol) collections:
+- **Control node:** ansible-core 2.15 or later, plus the `ansible.utils` (6.0.0 or later, for subnet calculation), `ansible.posix` (1.5.2 or later) and `community.general` (10.3.0 or later, for ufw's `vrrp` protocol) collections:
 
   ```bash
   ansible-galaxy collection install -r requirements.yml
@@ -50,6 +50,8 @@ roles:
     version: main          # or a release tag
 
 collections:
+  - name: ansible.utils
+    version: ">=6.0.0"
   - name: ansible.posix
     version: ">=1.5.2"
   - name: community.general
@@ -112,7 +114,7 @@ keepalived_instances:
 |---|---|---|---|
 | `name` | yes | | Letters, digits, `_`, `.` and `-`; unique on the host. Names the VRRP instance. |
 | `address` | yes | | IPv4 or IPv6 address, with an optional prefix length. Unique across instances. |
-| `virtual_router_id` | yes | | 1-255. Unique per address family among all VRRP routers on the network, including ones this role does not manage. |
+| `virtual_router_id` | yes | | 1-255. Unique per interface, layer-2 subnet and address family among all VRRP routers on that network, including ones this role does not manage. Unmanaged routers outside the inventory cannot be checked. |
 | `interface` | | `keepalived_interface` (the IPv4 default route's interface, falling back to IPv6) | Interface the address is added to. |
 | `group` | | the group named like the instance, if there is one | Inventory group of the hosts sharing the address. Gives the order of preference and the unicast peers. Without one, the hosts in the play that list the instance share it. |
 | `priority` | | from the group order | 1-254; the highest healthy host holds the address. |
@@ -185,7 +187,7 @@ By default advertisements go to the VRRP multicast group (224.0.0.18, or ff02::1
 
 ## Running on part of the hosts
 
-Priorities and peers come from the inventory group, so `--limit` runs keep them as long as every instance has a group, by name or by `group`. For instances without one, they would come from the hosts in the play and change, so preflight refuses a limited run until you set `group`, or `keepalived_allow_limit: true`.
+Priorities and peers come from the inventory group. By default, preflight refuses a run when any intended group member is outside the active play, because interface, subnet, VRID and health-check comparisons would otherwise be incomplete. For instances without a group, a limited run is also refused because priorities and peers would come only from the play. Set `group` and include every peer, or explicitly set `keepalived_allow_limit: true` to accept an unverified partial run.
 
 ## Using it with the Elastic roles
 

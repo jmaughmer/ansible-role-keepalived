@@ -22,7 +22,7 @@ keepalived_supported_distributions:
 #   keepalived_instances:
 #     - name: kibana                 # letters, digits, _ . - ; unique on the host
 #       address: 192.0.2.10/24       # IPv4 or IPv6, with an optional prefix length
-#       virtual_router_id: 51        # 1-255, unique among the addresses on the network
+#       virtual_router_id: 51        # 1-255, unique per interface/subnet/address family
 #       # Optional:
 #       interface: eth0              # default: keepalived_interface
 #       group: kibana                # inventory group of the hosts that share the

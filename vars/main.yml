@@ -22,6 +22,15 @@ _ka_play_instances: >-
      | flatten
      | unique(attribute='name') }}
 
+# Final instances additionally carry the full inventory members used for peer
+# completeness checks. They are evaluated only after facts.yml's second pass.
+_ka_play_final_instances: >-
+  {{ ansible_play_hosts
+     | map('extract', hostvars, '_ka_final')
+     | map('default', [])
+     | flatten
+     | unique(attribute='name') }}
+
 _ka_fapolicyd_manage: >-
   {{ (keepalived_fapolicyd_trust | bool)
      if (keepalived_fapolicyd_trust | string | lower) != 'auto'

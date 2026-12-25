@@ -8,6 +8,8 @@ roles:
     version: main
 
 collections:
+  - name: ansible.utils
+    version: ">=6.0.0"
   - name: ansible.posix
     version: ">=1.5.2"
   - name: community.general
