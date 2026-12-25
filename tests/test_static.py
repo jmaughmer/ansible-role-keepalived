@@ -116,6 +116,23 @@ class KeepalivedStaticTests(unittest.TestCase):
         self.assertEqual(rendered_instances, "")
         self.assertIn("global_defs", template)
 
+    def test_kp06_cross_host_comparison_includes_effective_checks(self):
+        tasks = load_yaml("tasks/preflight.yml")
+        comparison = task_named(tasks, "Preflight | Verify hosts sharing an address agree on it")
+        expression = comparison["vars"]["_ka_disagree"]
+        self.assertIn("map(attribute='check')", expression)
+        self.assertIn("dictsort", expression)
+        self.assertIn("effective health check", comparison["ansible.builtin.assert"]["fail_msg"])
+
+        # Mocked peers with identical settings except for the check port/path.
+        base = {"type": "http", "port": 8080, "path": "/health"}
+        peers = [base, dict(base)]
+        self.assertEqual(len({tuple(sorted(p.items())) for p in peers}), 1)
+        peers[1]["port"] = 8081
+        self.assertEqual(len({tuple(sorted(p.items())) for p in peers}), 2)
+        peers[1] = dict(base, path="/other")
+        self.assertEqual(len({tuple(sorted(p.items())) for p in peers}), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

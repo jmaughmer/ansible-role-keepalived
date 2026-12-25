@@ -189,7 +189,8 @@
             or (same | map(attribute='group') | unique | list | length) > 1
             or (same | map(attribute='advert_int') | map('float') | unique | list | length) > 1
             or (same | map(attribute='vrrp_version') | unique | list | length) > 1
-            or (same | map(attribute='unicast') | unique | list | length) > 1 -%}
+            or (same | map(attribute='unicast') | unique | list | length) > 1
+            or (same | map(attribute='check') | map('dictsort') | map('to_json') | unique | list | length) > 1 -%}
       {%- set _ = found.append(i.name) -%}
       {%- endif -%}
       {%- endfor -%}
@@ -200,7 +201,7 @@
     fail_msg: >-
       These instances differ between the hosts that list them: {{ _ka_disagree | join(', ') }}.
       Every host has to give an instance the same address, virtual_router_id, group,
-      advert_int, keepalived_vrrp_version and keepalived_unicast.
+      advert_int, keepalived_vrrp_version, keepalived_unicast and effective health check.
     quiet: true
   run_once: true
 
