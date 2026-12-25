@@ -1,6 +1,6 @@
 ---
 # Tests run on the Proxmox test lab: three real KVM VMs cloned from the lab
-# fleet onto the isolated labnet network (EL release chosen by LAB_TEMPLATE),
+# fleet onto VLAN 10 (10.90.0.0/24), one NIC per guest (EL release chosen by LAB_TEMPLATE),
 # with SELinux enforcing — VRRP on real interfaces,
 # which containers only approximated:
 #   ka-default-web1, ka-default-web2
@@ -16,7 +16,7 @@
 # Raw Molecule invocation is prohibited, even with explicit VMIDs. The control
 # CT's `mlab` runner must claim and export LAB_VMID_0/1/2; the scenario fails
 # closed when any value is absent. Do not add VMID fallbacks or destroy actions.
-# The virtual addresses (.240/.241 of the web hosts' labnet /24) sit outside
+# The virtual addresses (.240/.241 of the web hosts' VLAN 10 /24) sit outside
 # the lab's DHCP range (.100-.200), so they never clash with leases.
 #
 # Run only on the lab's molecule control machine:
@@ -30,6 +30,8 @@ dependency:
   enabled: false        # collections preinstalled on the control machine
 prerun: false
 
+# mlab/driver contract: exactly one NIC per guest, virtio,bridge=vmbr0,tag=10.
+# Do not attach guests to the retired labnet bridge.
 driver:
   name: molecule-proxmox
   options:

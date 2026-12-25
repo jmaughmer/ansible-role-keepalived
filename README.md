@@ -239,10 +239,10 @@ The role installs one package and otherwise changes a few files, so slow links m
 ## Testing
 
 [`molecule/default/`](molecule/default/) runs the role against three real KVM VMs cloned from
-the Proxmox test lab's fleet onto its isolated labnet network — SELinux enforcing,
+the Proxmox test lab's fleet onto VLAN 10 (10.90.0.0/24), with one NIC per guest — SELinux enforcing,
 VRRP on real interfaces (firewalld rules are verified only on guests whose image actually
 runs it; the current lab templates ship without firewalld): `ka-default-web1` and `ka-default-web2`, which share two
-addresses (`.240` and `.241` of their labnet /24, outside the lab's DHCP range) in front of a
+addresses (`.240` and `.241` of their VLAN 10 /24, outside the lab's DHCP range) in front of a
 small web server on port 8080, and `ka-default-client`. One address carries an `http` check and
 the inventory group `web`, the other a `tcp` check and no group. The sequence is
 syntax → create → prepare → converge → idempotence → check → side effect → verify, with no raw

@@ -6,6 +6,9 @@ network mutations.  They complement (rather than replace) the controlled lab.
 """
 
 from pathlib import Path
+import os
+import subprocess
+import tempfile
 import unittest
 
 import yaml
@@ -245,6 +248,73 @@ class KeepalivedStaticTests(unittest.TestCase):
         code_lines = [line.strip() for line in readme.splitlines() if line.strip().startswith(("molecule ", "LAB_TEMPLATE=", "MOLECULE_"))]
         self.assertFalse(any(line.startswith("molecule ") for line in code_lines))
         self.assertIn("/root/labnet/mlab test -s default", readme)
+
+    def test_x02_dns_prepare_uses_verified_dhcp_resolver(self):
+        prepare = load_yaml("molecule/default/prepare.yml")
+        tasks = [task for play in prepare for task in play.get("tasks", [])]
+        dns_task = next(task for task in tasks if task.get("name") == "Ensure resolv.conf uses a working lab DNS from DHCP")
+        script = dns_task["ansible.builtin.raw"]
+        prime = next(task for task in tasks if task.get("name") == "Prime DNS and package metadata")
+        self.assertIn("command -v dnf", prime["ansible.builtin.raw"])
+        self.assertIn("command -v apt-get", prime["ansible.builtin.raw"])
+
+        def run_fixture(dhcp_dns, working_dns, initial_dns):
+            with tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                fake_bin = root / "bin"
+                fake_bin.mkdir()
+                resolv = root / "resolv.conf"
+                resolv.write_text("nameserver %s\n" % initial_dns, encoding="utf-8")
+                fixtures = {
+                    "ip": """#!/bin/sh
+printf '%s\\n' 'default via 10.90.0.1 dev eth9'
+""",
+                    "nmcli": """#!/bin/sh
+if [ -n "${MOCK_DHCP_DNS:-}" ]; then
+  printf 'IP4.DNS:%s\\n' "$MOCK_DHCP_DNS"
+fi
+""",
+                    "getent": """#!/bin/sh
+resolver=$(awk '/^nameserver/{print $2; exit}' "$MOCK_RESOLV")
+[ "$resolver" = "$MOCK_WORKING_DNS" ]
+""",
+                }
+                for name, content in fixtures.items():
+                    path = fake_bin / name
+                    path.write_text(content, encoding="utf-8")
+                    path.chmod(0o755)
+                env = os.environ.copy()
+                env.update({
+                    "PATH": str(fake_bin) + ":/usr/bin:/bin",
+                    "MOCK_DHCP_DNS": dhcp_dns,
+                    "MOCK_WORKING_DNS": working_dns,
+                    "MOCK_RESOLV": str(resolv),
+                })
+                fixture_script = script.replace("/etc/resolv.conf", str(resolv))
+                result = subprocess.run(["/bin/bash", "-c", fixture_script], env=env, capture_output=True, text=True, timeout=10)
+                return result, resolv.read_text(encoding="utf-8")
+
+        result, contents = run_fixture("10.90.0.2", "10.90.0.2", "10.90.0.1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("nameserver 10.90.0.2", contents)
+        self.assertNotIn("nameserver 10.90.0.1", contents)
+
+        # A gateway is used only when a probe proves it is a resolver.
+        result, contents = run_fixture("", "10.90.0.1", "10.90.0.2")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("nameserver 10.90.0.1", contents)
+        result, _ = run_fixture("10.90.0.2", "10.90.0.254", "10.90.0.1")
+        self.assertNotEqual(result.returncode, 0)
+
+        topology = next(task for task in tasks if task.get("name") == "Assert one NIC on the VLAN 10 lab network")
+        self.assertIn("regex_findall('link/ether')", topology["ansible.builtin.assert"]["that"][0])
+        self.assertIn("10[.]90[.]0[.]", topology["ansible.builtin.assert"]["that"][1])
+        self.assertEqual("2: eth0 link/ether".count("link/ether"), 1)
+        self.assertNotEqual("2: eth0 link/ether 3: eth1 link/ether".count("link/ether"), 1)
+
+        molecule = (ROOT / "molecule/default/molecule.yml").read_text(encoding="utf-8")
+        self.assertIn("VLAN 10", molecule)
+        self.assertIn("bridge=vmbr0,tag=10", molecule)
 
 
 if __name__ == "__main__":

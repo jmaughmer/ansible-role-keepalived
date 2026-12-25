@@ -16,6 +16,29 @@
     - name: Wait for SSH to be up after first boot
       ansible.builtin.wait_for_connection:
 
+    # mlab/driver assertion: one Ethernet NIC and an address in the VLAN 10
+    # subnet. These are read-only checks; no NIC or firewall is changed.
+    - name: Read the lab NIC topology
+      ansible.builtin.command:
+        cmd: ip -o link show
+      register: _lab_links
+      changed_when: false
+
+    - name: Read the lab IPv4 topology
+      ansible.builtin.command:
+        cmd: ip -4 -o addr show
+      register: _lab_ipv4
+      changed_when: false
+
+    - name: Assert one NIC on the VLAN 10 lab network
+      ansible.builtin.assert:
+        that:
+          - _lab_links.stdout | regex_findall('link/ether') | length == 1
+          - _lab_ipv4.stdout is search('inet 10[.]90[.]0[.]')
+        fail_msg: >-
+          Expected exactly one Ethernet NIC and an IPv4 address in 10.90.0.0/24
+          (virtio,bridge=vmbr0,tag=10); refusing an unexpected lab topology.
+
     # The lab templates enable cloud-init's package_update_upgrade_install, so a
     # fresh clone spends its first minutes running `dnf -y upgrade`. dnf takes its
     # lock only after resolving, so a task that resolves inside that window plans
@@ -38,31 +61,62 @@
         exit 1
       changed_when: false
 
-    # The AlmaLinux cloud templates were first booted on the LAN, so they can
-    # carry a stale /etc/resolv.conf that EL9's cloud images never update
-    # (NM dns=none; cloud-init owns the file). Rewrite it from the lease.
-    - name: Point resolv.conf at the labnet DNS from DHCP
+    # Keep working DNS as-is. Otherwise try each DHCP-provided resolver on the
+    # default interface and verify it with getent. The gateway is only a
+    # fallback after a successful resolver probe; it is not assumed to be DNS.
+    - name: Ensure resolv.conf uses a working lab DNS from DHCP
       ansible.builtin.raw: |
-        gw=$(ip -4 route | awk '/default via/ {print $3; exit}')
-        iface=$(ip -4 route | awk '/default via/ {print $5; exit}')
+        if getent hosts mirrors.almalinux.org >/dev/null 2>&1; then
+          exit 0
+        fi
+        iface=$(ip -4 route show default | awk '/^default/ {for (i=1; i<=NF; i++) if ($i == "dev") {print $(i+1); exit}}')
+        gw=$(ip -4 route show default | awk '/^default/ {print $3; exit}')
+        test -n "$iface"
         test -n "$gw"
         dns=""
-        if command -v nmcli >/dev/null 2>&1 && [ -n "$iface" ]; then
-          for d in $(nmcli -t -f IP4.DNS device show "$iface" | cut -d: -f2); do
-            [ "$d" = "$gw" ] && dns=$d
+        if command -v nmcli >/dev/null 2>&1; then
+          for d in $(nmcli -t -f IP4.DNS device show "$iface" 2>/dev/null | cut -d: -f2); do
+            [ -n "$d" ] || continue
+            printf 'nameserver %s\n' "$d" > /etc/resolv.conf
+            if getent hosts mirrors.almalinux.org >/dev/null 2>&1; then
+              dns=$d
+              break
+            fi
           done
         fi
-        printf 'nameserver %s\n' "${dns:-$gw}" > /etc/resolv.conf
-      changed_when: true
+        if [ -z "$dns" ]; then
+          printf 'nameserver %s\n' "$gw" > /etc/resolv.conf
+          if ! getent hosts mirrors.almalinux.org >/dev/null 2>&1; then
+            echo "No working DNS resolver on $iface (DHCP or gateway)" >&2
+            exit 1
+          fi
+          dns=$gw
+        fi
+        printf 'nameserver %s\n' "$dns" > /etc/resolv.conf
+        echo updated
+      register: _lab_resolv
+      changed_when: "'updated' in (_lab_resolv.stdout | default(''))"
 
     # Labnet DNS can hiccup while several VMs boot at once, which used to
     # kill a first dnf call (Curl error 6). Prime name resolution and dnf
     # metadata here with bounded retries before install.yml runs.
-    - name: Prime DNS and dnf metadata
-      ansible.builtin.raw: >-
-        /bin/sh -c "for i in 1 2 3 4 5; do
-        if getent hosts mirrors.almalinux.org && { ! command -v dnf >/dev/null 2>&1 || dnf -y -q makecache; };
-        then exit 0; fi; sleep 10; done; exit 1"
+    - name: Prime DNS and package metadata
+      ansible.builtin.raw: |
+        for i in 1 2 3 4 5; do
+          if command -v dnf >/dev/null 2>&1; then
+            if getent hosts mirrors.almalinux.org >/dev/null 2>&1 && dnf -y -q makecache; then
+              exit 0
+            fi
+          elif command -v apt-get >/dev/null 2>&1; then
+            if getent hosts archive.ubuntu.com >/dev/null 2>&1 && apt-get -qq update; then
+              exit 0
+            fi
+          elif getent hosts mirrors.almalinux.org >/dev/null 2>&1; then
+            exit 0
+          fi
+          sleep 10
+        done
+        exit 1
       changed_when: false
 
 - name: Start a web server on the web hosts
