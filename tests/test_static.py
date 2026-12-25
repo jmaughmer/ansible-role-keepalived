@@ -205,6 +205,14 @@ class KeepalivedStaticTests(unittest.TestCase):
         self.assertTrue(zone_allowed("internal", override=True))
         self.assertFalse(zone_allowed("", rc=1))
 
+    def test_kp11_example_ansible_cfg_comment_resolves(self):
+        relative = ROOT / "examples/inventory/group_vars/all/network.yml"
+        text = relative.read_text(encoding="utf-8")
+        self.assertIn("../../../ansible.cfg", text)
+        resolved = (relative.parent / "../../../ansible.cfg").resolve()
+        self.assertEqual(resolved, (ROOT / "examples/ansible.cfg").resolve())
+        self.assertTrue(resolved.is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

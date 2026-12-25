@@ -1,7 +1,7 @@
 ---
 # Resilience settings for hosts behind high-latency, low-bandwidth satellite
 # links. The role defaults suit ordinary networks. Connection-level settings
-# (SSH reconnects, keepalives, timeouts) are in ../ansible.cfg.
+# (SSH reconnects, keepalives, timeouts) are in ../../../ansible.cfg.
 
 # Retries for the package download
 keepalived_task_retries: 8
