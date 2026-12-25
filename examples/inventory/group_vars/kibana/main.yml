@@ -12,3 +12,6 @@ keepalived_instances:
       type: https
       port: 5601
       path: /api/status
+      # Explicit opt-in for placeholder example certificates. Production should
+      # use validate_certs: true, a trusted ca_path and a certificate hostname.
+      validate_certs: false

@@ -37,7 +37,7 @@ keepalived_supported_distributions:
 #         port: 5601                 # tcp, http, https
 #         host: 127.0.0.1            # default: the host's own address on the interface
 #         path: /api/status          # http, https; default /
-#         validate_certs: false      # https; true verifies against ca_path or the system CAs
+#         validate_certs: true       # https; false is an explicit insecure opt-in
 #         ca_path: ""                # https
 #         command: /usr/local/bin/x  # script: run as keepalived_script_user, exit 0 = healthy
 #         interval: 2                # the rest default to keepalived_check_defaults
@@ -65,7 +65,7 @@ keepalived_check_defaults:
   fall: 2
   rise: 2
   path: /
-  validate_certs: false
+  validate_certs: true
   ca_path: ""
 
 # =============================================================================

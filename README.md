@@ -156,7 +156,7 @@ keepalived runs the check every `interval` seconds as the unprivileged `keepaliv
 | `none` | always; the address follows VRRP alone | |
 
 - `host` defaults to the host's own address on the instance's interface, which works whether the service listens on that address or on `0.0.0.0`. On an IPv6 link-local-only interface, multicast `none` and `script` checks may have no local address; TCP/HTTP(S) checks and unicast still require one.
-- `https` doesn't verify the certificate by default: the check connects by address, which the certificate rarely names, and only asks whether the service answers. Set `validate_certs: true` (and `ca_path` for a private CA) with a `host` the certificate names.
+- `https` verifies certificates by default. Set `validate_certs: true` with a `host` the certificate names and `ca_path` for a private CA (or the system CAs for a publicly trusted certificate). `validate_certs: false` is an explicit insecure opt-in for compatibility with placeholder/self-signed test certificates.
 - `interval`, `timeout`, `fall` and `rise` default to 2, 3, 2 and 2 (`keepalived_check_defaults`), so an address moves about 4 to 7 seconds after its service stops.
 - **If every host fails its check, nobody holds the address.** That is the point of the check, but it means a service outage also takes the address away.
 

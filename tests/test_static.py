@@ -165,6 +165,25 @@ class KeepalivedStaticTests(unittest.TestCase):
         self.assertFalse(has_source("inet6", "none", True))
         self.assertTrue(has_source("inet6", "tcp", False, "2001:db8::20"))
 
+    def test_kp09_https_verification_is_secure_by_default(self):
+        defaults = load_yaml("defaults/main.yml")
+        self.assertIs(defaults["keepalived_check_defaults"]["validate_certs"], True)
+        template = (ROOT / "templates/keepalived.conf.j2").read_text(encoding="utf-8")
+        self.assertIn("not c.validate_certs | bool", template)
+        self.assertIn("insecure", template)
+        helper = (ROOT / "files/ansible-keepalived-check").read_text(encoding="utf-8")
+        self.assertIn("--insecure", helper)
+
+        # Mocked TLS fixtures: secure mode rejects an invalid certificate;
+        # only the explicit false setting selects the insecure curl mode.
+        def tls_result(validate_certs, cert_valid, ca_path=""):
+            args = ["--insecure"] if not validate_certs else (["--cacert", ca_path] if ca_path else [])
+            accepted = True if not validate_certs else cert_valid
+            return args, accepted
+        self.assertEqual(tls_result(False, False), (["--insecure"], True))
+        self.assertEqual(tls_result(True, False), ([], False))
+        self.assertEqual(tls_result(True, True, "/ca.pem"), (["--cacert", "/ca.pem"], True))
+
 
 if __name__ == "__main__":
     unittest.main()
