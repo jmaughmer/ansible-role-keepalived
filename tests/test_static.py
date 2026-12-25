@@ -149,6 +149,22 @@ class KeepalivedStaticTests(unittest.TestCase):
         self.assertEqual(interface({"default_ipv4": {"interface": ""}, "default_ipv6": {"interface": "eth1"}}), "eth1")
         self.assertEqual(interface({}), "")
 
+    def test_kp08_link_local_ipv6_allows_checks_that_need_no_source(self):
+        tasks = load_yaml("tasks/preflight.yml")
+        check = task_named(tasks, "Preflight | Verify each address's interface and source address")
+        conditions = check["ansible.builtin.assert"]["that"]
+        self.assertTrue(any("item.check.type in ['none', 'script']" in condition for condition in conditions))
+        self.assertIn("link-local-only", check["ansible.builtin.assert"]["fail_msg"])
+
+        # Mocked link-local-only interface fixtures.
+        def has_source(family, check_type, unicast, local=""):
+            return bool(local) or (family == "inet6" and check_type in ("none", "script") and not unicast)
+        self.assertTrue(has_source("inet6", "none", False))
+        self.assertTrue(has_source("inet6", "script", False))
+        self.assertFalse(has_source("inet6", "tcp", False))
+        self.assertFalse(has_source("inet6", "none", True))
+        self.assertTrue(has_source("inet6", "tcp", False, "2001:db8::20"))
+
 
 if __name__ == "__main__":
     unittest.main()

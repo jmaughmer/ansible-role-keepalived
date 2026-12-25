@@ -75,12 +75,13 @@
   ansible.builtin.assert:
     that:
       - item.interface in ansible_facts['interfaces'] | default([])
-      - item.local_address | length > 0
+      - item.local_address | length > 0 or (item.family == 'inet6' and item.check.type in ['none', 'script'] and not (keepalived_unicast | bool))
     fail_msg: >-
       Instance '{{ item.name }}': interface '{{ item.interface }}' must exist on
       {{ inventory_hostname }} ({{ ansible_facts['interfaces'] | default([]) | join(', ') }}) and have an
       {{ 'IPv6 global' if item.family == 'inet6' else 'IPv4' }} address of its own, or set
-      keepalived_unicast_src_ip. Set `interface` on the instance or keepalived_interface.
+      keepalived_unicast_src_ip. Multicast `none` and `script` checks may instead have no local
+      address on an IPv6 link-local-only interface. Set `interface` on the instance or keepalived_interface.
     quiet: true
   loop: "{{ _ka_instances }}"
   loop_control:
