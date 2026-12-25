@@ -11,5 +11,19 @@
     state: started
   register: _ka_service_started
 
-- name: Service | Apply configuration changes before readiness checks
-  ansible.builtin.meta: flush_handlers
+- name: Service | Restart keepalived after daemon option changes
+  ansible.builtin.systemd:
+    name: keepalived
+    state: restarted
+  when:
+    - _ka_sysconfig is defined and _ka_sysconfig is changed
+    - _ka_service_started is not defined or _ka_service_started is not changed
+
+- name: Service | Reload keepalived after configuration changes
+  ansible.builtin.systemd:
+    name: keepalived
+    state: reloaded
+  when:
+    - _ka_config is defined and _ka_config is changed
+    - _ka_sysconfig is not defined or _ka_sysconfig is not changed
+    - _ka_service_started is not defined or _ka_service_started is not changed

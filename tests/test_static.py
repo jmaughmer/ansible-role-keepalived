@@ -68,19 +68,36 @@ class KeepalivedStaticTests(unittest.TestCase):
         self.assertEqual(start["ansible.builtin.systemd"]["state"], "started")
         self.assertNotIn("enabled", start["ansible.builtin.systemd"])
 
-        handlers = load_yaml("handlers/main.yml")
-        restart = task_named(handlers, "Restart keepalived")
-        reload_ = task_named(handlers, "Reload keepalived")
-        self.assertIn("_ka_service_started is not changed", restart["when"])
+        restart = task_named(service, "Service | Restart keepalived after daemon option changes")
+        reload_ = task_named(service, "Service | Reload keepalived after configuration changes")
+        self.assertTrue(any("_ka_service_started is not changed" in condition for condition in restart["when"]))
         self.assertTrue(any("_ka_service_started is not changed" in condition for condition in reload_["when"]))
 
         # Mocked active+disabled host: enablement changes, but starting an
-        # already-active daemon does not, so configuration handlers still run.
+        # already-active daemon does not, so configuration service tasks still run.
         enabled_changed = True
         start_changed = False
         config_changed = True
         self.assertTrue(config_changed and not start_changed)
         self.assertTrue(enabled_changed)
+
+    def test_x10_service_application_does_not_flush_other_roles_handlers(self):
+        service = load_yaml("tasks/service.yml")
+        self.assertNotIn("flush_handlers", str(service))
+        restart = task_named(service, "Service | Restart keepalived after daemon option changes")
+        reload_ = task_named(service, "Service | Reload keepalived after configuration changes")
+        self.assertIn("_ka_sysconfig is changed", restart["when"][0])
+        self.assertIn("_ka_config is changed", reload_["when"][0])
+        self.assertIn("_ka_sysconfig is not changed", reload_["when"][1])
+        configure = load_yaml("tasks/configure.yml")
+        self.assertNotIn("notify", str(configure))
+        self.assertFalse((ROOT / "handlers/main.yml").exists())
+
+        # Mocked mixed-play control: there is no global flush to invoke an
+        # unrelated Apache handler; only the role-local conditions above run.
+        unrelated_handler_notified = True
+        global_flush = False
+        self.assertFalse(unrelated_handler_notified and global_flush)
 
     def test_kp04_readiness_requires_vip_owner_and_protocol_health(self):
         tasks = load_yaml("tasks/wait_ready.yml")

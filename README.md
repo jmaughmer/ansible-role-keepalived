@@ -228,6 +228,7 @@ The role installs one package and otherwise changes a few files, so slow links m
 ## Notes and caveats
 
 - **Check mode** is not supported for first-time installs, because the service doesn't exist yet. It works on hosts where keepalived is installed.
+- **Mixed plays:** configuration is applied by role-local restart/reload tasks; the role never flushes handlers belonging to other roles.
 - **One address per instance.** Give a second address its own instance and router id.
 - **VRRP version.** `keepalived_vrrp_version` defaults to 3, which carries IPv4 and IPv6. Use 2 only to match existing routers; IPv6 addresses need 3.
 - **Removing an address:** drop its entry and run the role; the reload removes it from the host holding it. Setting `keepalived_instances: []` is supported and removes the final address as well.
@@ -285,7 +286,6 @@ ufw rules are no longer tested either).
 ├── vars/main.yml
 ├── meta/main.yml
 ├── files/ansible-keepalived-check   # tcp / http(s) health check helper
-├── handlers/main.yml            # restart or reload on configuration changes
 ├── tasks/
 │   ├── main.yml
 │   ├── facts.yml                # resolves instances, group members, priorities, peers
