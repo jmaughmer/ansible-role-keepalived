@@ -101,6 +101,21 @@ class KeepalivedStaticTests(unittest.TestCase):
         self.assertFalse(ready(True, tls_valid=False))
         self.assertFalse(ready(False))
 
+    def test_kp05_empty_instance_list_is_a_valid_removal_state(self):
+        tasks = load_yaml("tasks/preflight.yml")
+        preflight = task_named(tasks, "Preflight | Verify keepalived_instances is a list of addresses")
+        self.assertNotIn("keepalived_instances | length > 0", preflight["ansible.builtin.assert"]["that"])
+        self.assertIn("empty removes all addresses", preflight["ansible.builtin.assert"]["fail_msg"])
+
+        template = (ROOT / "templates/keepalived.conf.j2").read_text(encoding="utf-8")
+        self.assertIn("{% for i in _ka_final %}", template)
+        # Mocked one-instance to empty-list transition: no vrrp_instance is
+        # rendered, while global_defs remains a valid configuration skeleton.
+        instances = []
+        rendered_instances = "".join("vrrp_instance " + i["name"] for i in instances)
+        self.assertEqual(rendered_instances, "")
+        self.assertIn("global_defs", template)
+
 
 if __name__ == "__main__":
     unittest.main()

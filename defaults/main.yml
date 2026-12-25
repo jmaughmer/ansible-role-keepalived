@@ -45,7 +45,8 @@ keepalived_supported_distributions:
 #         fall: 2
 #         rise: 2
 #
-# The entries hold no secrets.
+# The entries hold no secrets. An empty list is the supported desired state for
+# removing every address and rendering an empty VRRP configuration.
 keepalived_instances: []
 
 # Interface the addresses are added to when an instance does not name one.

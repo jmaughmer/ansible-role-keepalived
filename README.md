@@ -227,7 +227,7 @@ The role installs one package and otherwise changes a few files, so slow links m
 - **Check mode** is not supported for first-time installs, because the service doesn't exist yet. It works on hosts where keepalived is installed.
 - **One address per instance.** Give a second address its own instance and router id.
 - **VRRP version.** `keepalived_vrrp_version` defaults to 3, which carries IPv4 and IPv6. Use 2 only to match existing routers; IPv6 addresses need 3.
-- **Removing an address:** drop its entry and run the role; the reload removes it from the host holding it.
+- **Removing an address:** drop its entry and run the role; the reload removes it from the host holding it. Setting `keepalived_instances: []` is supported and removes the final address as well.
 - **Binding directly to the VIP:** services that listen on the virtual address itself rather than `0.0.0.0` need `keepalived_nonlocal_bind: true`.
 - **Readiness wait and extra `global_defs`:** `keepalived_wait_for_address` (`true`) waits up to `keepalived_wait_timeout` (`60` s) for a host to own each TCP/HTTP(S) VIP and pass its configured health check; `keepalived_global_defs_extra` appends custom directives to `global_defs`.
 

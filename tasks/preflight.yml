@@ -21,12 +21,11 @@
       - keepalived_instances is sequence
       - keepalived_instances is not string
       - keepalived_instances is not mapping
-      - keepalived_instances | length > 0
       - keepalived_instances | reject('mapping') | list | length == 0
       - keepalived_instances | selectattr('check', 'defined') | map(attribute='check') | reject('mapping') | list | length == 0
     fail_msg: >-
-      keepalived_instances must be a non-empty list of mappings, each with at least name, address
-      and virtual_router_id, and a `check` that is a mapping too; {{ inventory_hostname }} has
+      keepalived_instances must be a list of mappings (empty removes all addresses), each with at
+      least name, address and virtual_router_id, and a `check` that is a mapping too; {{ inventory_hostname }} has
       {{ keepalived_instances | to_json if keepalived_instances is not none else 'none' }}.
     quiet: true
 
