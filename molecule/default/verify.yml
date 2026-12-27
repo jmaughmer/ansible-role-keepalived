@@ -20,6 +20,7 @@
         that:
           - test_service.status.ActiveState == 'active'
           - test_service.status.UnitFileState == 'enabled'
+        quiet: true
 
     - name: Test the configuration
       ansible.builtin.command:
@@ -46,6 +47,7 @@
           - test_conf is search('ansible-keepalived-check http http://')
           - test_conf is search('ansible-keepalived-check tcp ')
           - (test_conf is search('unicast_peer')) == (keepalived_unicast | bool)
+        quiet: true
 
     - name: Read the health check helper
       ansible.builtin.stat:
@@ -58,6 +60,7 @@
           - test_helper.stat.exists
           - test_helper.stat.pw_name == 'root'
           - test_helper.stat.mode == '0755'
+        quiet: true
 
     - name: Read the ufw rules
       ansible.builtin.command:
@@ -71,6 +74,7 @@
         that:
           - test_ufw.stdout is search('vrrp')
           - test_ufw.stdout is search(test_web_port ~ '/tcp')
+        quiet: true
       when: ansible_facts['os_family'] == 'Debian'
 
     # The lab cloud images currently ship without firewalld installed, and
@@ -98,7 +102,8 @@
         that:
           - test_firewalld.stdout is search('protocols:.*\\bvrrp\\b')
           - test_firewalld.stdout is search('ports:.*\\b' ~ test_web_port ~ '/tcp\\b')
-      when: test_firewalld is not skipped
+        quiet: true
+      when: test_firewalld.stdout is defined
 
     - name: Run the checks as the script user
       ansible.builtin.command:
@@ -142,3 +147,4 @@
         that:
           - test_pages.results | map(attribute='content') | map('trim') | unique | list | length == 1
           - (test_pages.results[0].content | trim) in groups['web']
+        quiet: true

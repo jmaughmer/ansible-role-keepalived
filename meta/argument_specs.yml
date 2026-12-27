@@ -1,0 +1,337 @@
+---
+# Role entrypoint argument specification, mirroring defaults/main.yml.
+# Literal defaults are declared explicitly. Defaults computed from facts, the
+# inventory, or another variable are described in the option text instead.
+argument_specs:
+  main:
+    short_description: Configure keepalived VRRP virtual addresses and health checks.
+    description:
+      - Installs and configures keepalived for shared virtual addresses on supported
+        Enterprise Linux and Ubuntu hosts, with VRRP health checks, firewall rules,
+        readiness checks, and optional fapolicyd trust management.
+    options:
+      # Platform
+      keepalived_supported_distributions:
+        description:
+          - Distributions accepted by preflight, as reported by ansible_facts['distribution'].
+          - Other Enterprise Linux rebuilds may be added, but are not tested.
+        type: list
+        elements: str
+        default: [RedHat, AlmaLinux, Rocky, Ubuntu]
+
+      # Virtual addresses
+      keepalived_instances:
+        description:
+          - One entry per virtual address this host can carry. Every host sharing an
+            address lists the same entry. An empty list removes all addresses.
+        type: list
+        elements: dict
+        default: []
+        options:
+          name:
+            description:
+              - Unique instance name using letters, digits, underscore, dot, or hyphen;
+                also names the VRRP instance.
+            type: str
+            required: true
+          address:
+            description:
+              - IPv4 or IPv6 virtual address with an optional prefix length; unique
+                across instances on the host.
+            type: str
+            required: true
+          virtual_router_id:
+            description:
+              - VRRP router ID from 1 through 255; unique per interface, layer-2 subnet,
+                and address family among all routers on that network.
+            type: int
+            required: true
+          interface:
+            description:
+              - Interface receiving the address. Defaults to keepalived_interface.
+            type: str
+          group:
+            description:
+              - Inventory group of hosts sharing the address. Defaults to the group named
+                like the instance when it exists, otherwise to hosts in the play listing it.
+            type: str
+          priority:
+            description:
+              - Priority from 1 through 254; the highest healthy host holds the address.
+                Defaults to keepalived_priority or the inventory-order calculation.
+            type: raw
+          preempt:
+            description: Whether a recovered preferred host takes the address back.
+              Defaults to keepalived_preempt.
+            type: bool
+          advert_int:
+            description:
+              - Seconds between VRRP advertisements; a positive number, and a whole
+                number of at least 1 with VRRP version 2. Defaults to keepalived_advert_int.
+            type: raw
+          check:
+            description:
+              - Health check merged over keepalived_check_defaults. The address remains
+                on this host only while the check passes.
+            type: dict
+            options:
+              type:
+                description: Health-check mechanism.
+                type: str
+                choices: [tcp, http, https, script, none]
+                default: tcp
+              port:
+                description: TCP port for tcp, http, and https checks; must be 1 through 65535.
+                type: int
+              host:
+                description:
+                  - Check target. Defaults to the host's own address on the instance interface.
+                type: str
+              path:
+                description: URL path for http and https checks; must start with a slash.
+                type: str
+                default: /
+              validate_certs:
+                description: Whether https checks verify certificates.
+                type: bool
+                default: true
+              ca_path:
+                description: CA certificate or CA path used to verify https certificates.
+                type: str
+                default: ""
+              command:
+                description:
+                  - Executable and arguments for script checks; must exit 0 and contain
+                    no shell or double quotes.
+                type: str
+              interval:
+                description: Seconds between checks; a whole number of at least 1.
+                type: int
+                default: 2
+              timeout:
+                description: Check timeout in seconds; a whole number of at least 1.
+                type: int
+                default: 3
+              fall:
+                description: Consecutive failures before the host leaves the election.
+                type: int
+                default: 2
+              rise:
+                description: Consecutive passes before the host rejoins the election.
+                type: int
+                default: 2
+
+      keepalived_interface:
+        description:
+          - Default interface for instances without one. Uses the IPv4 default route's
+            interface, falling back to IPv6 on IPv6-only hosts.
+        type: str
+
+      keepalived_check_defaults:
+        description:
+          - Default health-check settings merged into every instance check. A check
+            failing fall times in a row takes the host out of the election.
+        type: dict
+        default:
+          type: tcp
+          interval: 2
+          timeout: 3
+          fall: 2
+          rise: 2
+          path: /
+          validate_certs: true
+          ca_path: ""
+        options:
+          type:
+            description: Default health-check mechanism.
+            type: str
+            choices: [tcp, http, https, script, none]
+            default: tcp
+          interval:
+            description: Default seconds between checks.
+            type: int
+            default: 2
+          timeout:
+            description: Default check timeout in seconds.
+            type: int
+            default: 3
+          fall:
+            description: Default consecutive failures before leaving the election.
+            type: int
+            default: 2
+          rise:
+            description: Default consecutive passes before rejoining the election.
+            type: int
+            default: 2
+          command:
+            description: Default executable and arguments for script checks.
+            type: str
+          path:
+            description: Default URL path for http and https checks.
+            type: str
+            default: /
+          host:
+            description: Default check target for tcp, http, and https checks.
+            type: str
+          validate_certs:
+            description: Default https certificate verification setting.
+            type: bool
+            default: true
+          ca_path:
+            description: Default CA certificate or CA path for https checks.
+            type: str
+            default: ""
+
+      # VRRP
+      keepalived_priority:
+        description:
+          - Host-wide priority used when an instance has no priority. Empty computes
+            priority from the inventory group order.
+        type: str
+        default: ""
+      keepalived_priority_base:
+        description: Priority of the first host in the inventory group.
+        type: int
+        default: 150
+      keepalived_priority_step:
+        description: Priority subtracted for each subsequent inventory group position.
+        type: int
+        default: 10
+      keepalived_preempt:
+        description:
+          - Whether recovered preferred hosts take addresses back. False leaves the
+            address with its current holder until that host fails.
+        type: bool
+        default: false
+      keepalived_advert_int:
+        description: Default seconds between VRRP advertisements.
+        type: int
+        default: 1
+      keepalived_vrrp_version:
+        description: VRRP protocol version; IPv6 addresses require version 3.
+        type: int
+        choices: [2, 3]
+        default: 3
+      keepalived_unicast:
+        description: Send advertisements directly to other group hosts instead of multicast.
+        type: bool
+        default: false
+      keepalived_unicast_src_ip:
+        description:
+          - Address used for unicast peers. Empty uses the host's own address on the
+            instance interface, matching the virtual address family.
+        type: str
+        default: ""
+      keepalived_router_id:
+        description:
+          - router_id in global_defs, used in logs and notifications. Defaults to the
+            short inventory hostname.
+        type: str
+      keepalived_nonlocal_bind:
+        description:
+          - Allow services to bind virtual addresses while this host does not hold them
+            through the IPv4 and IPv6 ip_nonlocal_bind sysctls.
+        type: bool
+        default: false
+      keepalived_global_defs_extra:
+        description: Extra directive lines appended to global_defs.
+        type: list
+        elements: str
+        default: []
+
+      # Package and service
+      keepalived_packages:
+        description: Packages installed from the host's enabled repositories.
+        type: list
+        elements: str
+        default: [keepalived]
+      keepalived_options:
+        description:
+          - Daemon options written to KEEPALIVED_OPTIONS on Enterprise Linux or
+            DAEMON_ARGS on Ubuntu. The role uses only the VRRP subsystem.
+        type: str
+        default: "-D --vrrp"
+      keepalived_conf_dir:
+        description: Directory containing the rendered keepalived configuration.
+        type: path
+        default: /etc/keepalived
+      keepalived_scripts_dir:
+        description: Directory receiving the health-check helper.
+        type: path
+        default: /usr/libexec/keepalived
+      keepalived_script_user:
+        description: Unprivileged user used for keepalived health-check scripts.
+        type: str
+        default: keepalived_script
+      keepalived_wait_for_address:
+        description: Wait for a healthy host to hold each TCP, HTTP, or HTTPS virtual address.
+        type: bool
+        default: true
+      keepalived_wait_timeout:
+        description: Maximum readiness wait in seconds before the run fails.
+        type: int
+        default: 60
+      keepalived_allow_limit:
+        description:
+          - Allow a partial play limited with --limit even when group members are outside
+            the active play and cross-host comparisons are incomplete.
+        type: bool
+        default: false
+
+      # Firewall
+      keepalived_manage_firewall:
+        description: Manage additive VRRP and service-port rules in firewalld or ufw.
+        type: bool
+        default: true
+      keepalived_firewall_zone:
+        description:
+          - firewalld zone receiving the rules; must match the VIP interface's zone
+            unless the mismatch override is enabled.
+        type: str
+        default: public
+      keepalived_allow_firewall_zone_mismatch:
+        description: Permit an intentional receiving-interface firewalld zone mismatch.
+        type: bool
+        default: false
+      keepalived_firewall_ports:
+        description:
+          - Service ports reached through virtual addresses, such as 5601/tcp or a range.
+          - Firewall management is additive and does not remove existing rules.
+        type: list
+        elements: str
+        default: []
+
+      # Hardened hosts
+      keepalived_fapolicyd_trust:
+        description:
+          - Trust the installed health-check helper when fapolicyd is running. True and
+            false explicitly enable or disable trust; auto selects running fapolicyd.
+        type: raw
+        choices: [auto, true, false]
+        default: auto
+      keepalived_fapolicyd_trust_file:
+        description: Filename under /etc/fapolicyd/trust.d/ for the helper trust entry.
+        type: str
+        default: ansible-keepalived
+
+      # Network resilience
+      keepalived_task_retries:
+        description: Retries for package installation tasks.
+        type: int
+        default: 3
+      keepalived_task_delay:
+        description: Delay between package installation retries in seconds.
+        type: int
+        default: 15
+      keepalived_download_async_timeout:
+        description: Maximum package-download async job runtime in seconds.
+        type: int
+        default: 3600
+      keepalived_download_async_poll:
+        description: Package-download async job poll interval in seconds.
+        type: int
+        default: 15
+      keepalived_dnf_lock_timeout:
+        description: Seconds to wait for the dnf or apt package-manager lock.
+        type: int
+        default: 300

@@ -242,10 +242,10 @@ The role installs one package and otherwise changes a few files, so slow links m
 ## Testing
 
 [`molecule/default/`](molecule/default/) runs the role against three real KVM VMs cloned from
-the Proxmox test lab's fleet onto VLAN 10 (10.90.0.0/24), with one NIC per guest — SELinux enforcing,
+the Proxmox test lab's fleet onto VLAN 10, with one NIC per guest — SELinux enforcing,
 VRRP on real interfaces (firewalld rules are verified only on guests whose image actually
 runs it; the current lab templates ship without firewalld): `ka-default-web1` and `ka-default-web2`, which share two
-addresses (`.240` and `.241` of their VLAN 10 /24, outside the lab's DHCP range) in front of a
+addresses outside the lab's DHCP range (shown here as RFC 5737 `192.0.2.240` and `192.0.2.241`) in front of a
 small web server on port 8080, and `ka-default-client`. One address carries an `http` check and
 the inventory group `web`, the other a `tcp` check and no group. The sequence is
 syntax → create → prepare → converge → idempotence → check → side effect → verify, with no raw
@@ -256,17 +256,37 @@ destroy actions (`check` converges in check mode on the installed hosts, which m
 
 Tests run only on the lab's molecule control machine through its `mlab` wrapper. Raw Molecule
 invocation is prohibited, even when VMIDs are explicitly supplied. `mlab` claims a free ephemeral
-VMID band and an isolated ephemeral directory per run, and exports the required `LAB_VMID_0..2`
-values; the scenario has no VMID fallbacks and fails closed if they are absent. The driver's
+VMID band in `9400–9499` and an isolated ephemeral directory per run, and exports the required
+`LAB_VMID_0..2` values; the scenario has no VMID fallbacks and fails closed if they are absent.
+Never hand-pick VMIDs. For stepped actions on the claimed run, prefix the individual `mlab`
+commands with `MLAB_RESUME=1` so it resumes the same VMs and ephemeral directory. The driver's
 connection secrets and SSH key live only in its own config files. The Test Lab project's
-`molecule-labnet/` directory documents the lab itself. `LAB_TEMPLATE` picks the guest release
-(default `template-alma9`; also `template-alma10`), and `MOLECULE_KEEPALIVED_UNICAST=true` runs
-the whole scenario with unicast peers instead of multicast:
+`molecule-labnet/` directory documents the lab itself.
+
+`MOLECULE_KEEPALIVED_UNICAST=true` runs the whole scenario with unicast peers instead of multicast.
+The scenario's driver overrides are:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `LAB_PROXMOX_SECRETS` | `/root/.config/molecule/proxmox-secrets.yml` | Proxmox connection secrets file |
+| `LAB_NODE` | `galactica` | Proxmox node running the guests |
+| `LAB_SSH_USER` | `labadmin` | SSH user for the guests |
+| `LAB_SSH_KEY` | `/root/.ssh/id_ed25519` | SSH private key for the guests |
+| `LAB_FULL` | `true` | Driver's full-clone setting |
+| `LAB_STORAGE` | `galactica-fast` | Proxmox storage for guest disks |
+| `LAB_POOL` | `testlab` | Proxmox resource pool |
+| `LAB_TIMEOUT` | `300` | Driver timeout in seconds |
+| `LAB_TEMPLATE` | `template-alma9` | Guest template; also use `template-alma10` for EL 10 |
 
 ```bash
 /root/labnet/mlab test -s default
 LAB_TEMPLATE=template-alma10 /root/labnet/mlab test -s default
 MOLECULE_KEEPALIVED_UNICAST=true /root/labnet/mlab test -s default
+
+# Resume the claimed run for stepped actions.
+MLAB_RESUME=1 /root/labnet/mlab converge -s default
+MLAB_RESUME=1 /root/labnet/mlab side-effect -s default
+MLAB_RESUME=1 /root/labnet/mlab verify -s default
 ```
 
 Lint with `yamllint .` and `ansible-lint` (configured by [`.yamllint`](.yamllint) and

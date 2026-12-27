@@ -36,7 +36,8 @@
       {%- if item.check.type == 'tcp' -%}
       {{ _ka_check_helper | quote }} tcp {{ _ka_ready_host | quote }} {{ item.check.port | quote }} {{ item.check.timeout | quote }}
       {%- else -%}
-      {{ _ka_check_helper | quote }} http {{ _ka_ready_url | quote }} {{ item.check.timeout | quote }}{{ (' ' ~ (_ka_ready_tls | quote)) if _ka_ready_tls | length > 0 else '' }}
+      {{ _ka_check_helper | quote }} http {{ _ka_ready_url | quote }} {{ item.check.timeout | quote -}}
+      {{ (' ' ~ (_ka_ready_tls | quote)) if _ka_ready_tls | length > 0 else '' }}
       {%- endif -%}
   when:
     - not ansible_check_mode

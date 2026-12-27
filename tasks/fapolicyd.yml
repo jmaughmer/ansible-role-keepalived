@@ -40,7 +40,10 @@
 - name: fapolicyd | Resolve stale trust files to remove
   ansible.builtin.set_fact:
     _ka_fapolicyd_cleanup: >-
-      {{ (([_ka_fapolicyd_previous_file] if _ka_fapolicyd_previous_file | length > 0 else [])
+      {{ (([_ka_fapolicyd_previous_file]
+          if _ka_fapolicyd_previous_file | length > 0 and
+             ((keepalived_fapolicyd_trust | string | lower) == 'false' or
+              _ka_fapolicyd_previous_file != keepalived_fapolicyd_trust_file) else [])
           + ([keepalived_fapolicyd_trust_file] if (keepalived_fapolicyd_trust | string | lower) == 'false' else []))
          | unique | list }}
 

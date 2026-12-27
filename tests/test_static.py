@@ -267,6 +267,26 @@ class KeepalivedStaticTests(unittest.TestCase):
         self.assertFalse(any(line.startswith("molecule ") for line in code_lines))
         self.assertIn("/root/labnet/mlab test -s default", readme)
 
+    def test_priority_zero_is_preserved_for_preflight(self):
+        facts = load_yaml("tasks/facts.yml")
+        resolve = task_named(facts, "Facts | Resolve each instance")
+        expression = resolve["vars"]["_ka_item"]["priority"]
+        self.assertIn("_ka_instance.priority is defined", expression)
+        self.assertIn("_ka_instance.priority is not none", expression)
+        self.assertIn("string | trim | length > 0", expression)
+        self.assertNotIn("default(keepalived_priority, true)", expression)
+
+        # Explicit zero is not a false-y value to replace with the default;
+        # preflight's existing 1-254 assertion rejects it.
+        def priority(instance, default=""):
+            value = instance.get("priority")
+            if value is None or (value is not None and len(str(value).strip()) == 0):
+                return default
+            return value
+        self.assertEqual(priority({"priority": 0}, "150"), 0)
+        self.assertEqual(priority({"priority": ""}, "150"), "150")
+        self.assertEqual(priority({}, "150"), "150")
+
     def test_x02_dns_prepare_uses_verified_dhcp_resolver(self):
         prepare = load_yaml("molecule/default/prepare.yml")
         tasks = [task for play in prepare for task in play.get("tasks", [])]
@@ -285,7 +305,7 @@ class KeepalivedStaticTests(unittest.TestCase):
                 resolv.write_text("nameserver %s\n" % initial_dns, encoding="utf-8")
                 fixtures = {
                     "ip": """#!/bin/sh
-printf '%s\\n' 'default via 10.90.0.1 dev eth9'
+printf '%s\\n' 'default via 192.0.2.1 dev eth9'
 """,
                     "nmcli": """#!/bin/sh
 if [ -n "${MOCK_DHCP_DNS:-}" ]; then
@@ -312,27 +332,27 @@ resolver=$(awk '/^nameserver/{print $2; exit}' "$MOCK_RESOLV")
                 result = subprocess.run(["/bin/bash", "-c", fixture_script], env=env, capture_output=True, text=True, timeout=10)
                 return result, resolv.read_text(encoding="utf-8")
 
-        result, contents = run_fixture("10.90.0.2", "10.90.0.2", "10.90.0.1")
+        result, contents = run_fixture("192.0.2.2", "192.0.2.2", "192.0.2.1")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("nameserver 10.90.0.2", contents)
-        self.assertNotIn("nameserver 10.90.0.1", contents)
+        self.assertIn("nameserver 192.0.2.2", contents)
+        self.assertNotIn("nameserver 192.0.2.1", contents)
 
         # A gateway is used only when a probe proves it is a resolver.
-        result, contents = run_fixture("", "10.90.0.1", "10.90.0.2")
+        result, contents = run_fixture("", "192.0.2.1", "192.0.2.2")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("nameserver 10.90.0.1", contents)
-        result, _ = run_fixture("10.90.0.2", "10.90.0.254", "10.90.0.1")
+        self.assertIn("nameserver 192.0.2.1", contents)
+        result, _ = run_fixture("192.0.2.2", "192.0.2.254", "192.0.2.1")
         self.assertNotEqual(result.returncode, 0)
 
-        topology = next(task for task in tasks if task.get("name") == "Assert one NIC on the VLAN 10 lab network")
+        topology = next(task for task in tasks if task.get("name") == "Assert one NIC on the lab network")
         self.assertIn("regex_findall('link/ether')", topology["ansible.builtin.assert"]["that"][0])
-        self.assertIn("10[.]90[.]0[.]", topology["ansible.builtin.assert"]["that"][1])
+        self.assertIn("inet (?!127[.])", topology["ansible.builtin.assert"]["that"][1])
         self.assertEqual("2: eth0 link/ether".count("link/ether"), 1)
         self.assertNotEqual("2: eth0 link/ether 3: eth1 link/ether".count("link/ether"), 1)
 
         molecule = (ROOT / "molecule/default/molecule.yml").read_text(encoding="utf-8")
-        self.assertIn("VLAN 10", molecule)
-        self.assertIn("bridge=vmbr0,tag=10", molecule)
+        self.assertNotIn("10.90.0.", molecule)
+        self.assertNotIn("bridge=vmbr0,tag=10", molecule)
 
     def test_x06_logstash_example_declares_vip_certificate_sans(self):
         example = load_yaml("examples/inventory/group_vars/logstash/main.yml")

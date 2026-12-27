@@ -59,7 +59,11 @@
       virtual_router_id: "{{ _ka_instance.virtual_router_id | default('') }}"
       interface: "{{ _ka_if }}"
       group: "{{ _ka_group }}"
-      priority: "{{ _ka_instance.priority | default(keepalived_priority, true) }}"
+      priority: >-
+        {{ _ka_instance.priority
+           if (_ka_instance.priority is defined and _ka_instance.priority is not none
+               and (_ka_instance.priority | string | trim | length > 0))
+           else keepalived_priority }}
       preempt: "{{ _ka_instance.preempt | default(keepalived_preempt) | bool }}"
       advert_int: "{{ _ka_instance.advert_int | default(keepalived_advert_int) }}"
       vrrp_version: "{{ keepalived_vrrp_version | int }}"

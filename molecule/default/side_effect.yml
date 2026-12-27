@@ -30,6 +30,7 @@
         that:
           - test_holder | length == 1
         fail_msg: "Expected one host holding {{ test_vip_web }}, found {{ test_holder }}."
+        quiet: true
       run_once: true
 
 - name: Fail the holder's check
